@@ -56,7 +56,6 @@ export default function AuthModal({
     verifyResetOtpAndSetPassword,
   } = useAuthStore();
 
-  const { openSignIn } = useClerk();
   const { signIn } = useSignIn();
   const router = useRouter();
 

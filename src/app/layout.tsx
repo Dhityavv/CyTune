@@ -29,8 +29,24 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || 'https://cytune.app'),
   title: 'CyTune — High Resolution Music',
   description: 'CyTune is a premium music listening and discovery experience.',
+  alternates: {
+    canonical: '/',
+  },
+  openGraph: {
+    title: 'CyTune — High Resolution Music',
+    description: 'CyTune is a premium music listening and discovery experience.',
+    url: '/',
+    siteName: 'CyTune',
+    type: 'website',
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'CyTune — High Resolution Music',
+    description: 'CyTune is a premium music listening and discovery experience.',
+  },
   icons: {
     icon: [
       { url: '/favicon.ico' },
@@ -63,10 +79,7 @@ export default function RootLayout({
       <body className="h-full flex flex-col antialiased">
         <ClerkProvider
           dynamic
-          publishableKey={
-            process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY ||
-            'pk_test_dHJ1c3R5LXdoaXBwZXQtNDg3Mi5jbGVyay5hY2NvdW50cy5kZXYk'
-          }
+          publishableKey={process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY}
           appearance={{
             theme: dark,
             baseTheme: dark,
