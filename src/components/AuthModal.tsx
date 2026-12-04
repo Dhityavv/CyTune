@@ -113,27 +113,31 @@ export default function AuthModal({
   if (!isOpen || !mounted) return null;
 
   const handleOAuthSignIn = async (strategy: OAuthStrategy) => {
+    if (submitting) return;
     setError('');
+    setSubmitting(true);
 
     try {
-      if (!signIn) throw new Error('Clerk sign-in is not ready');
+      if (!signIn) {
+        handleClose();
+        router.push('/sign-in');
+        return;
+      }
       const { error: oauthError } = await signIn.sso({
         strategy,
         redirectCallbackUrl: '/sso-callback',
         redirectUrl: '/',
       });
       if (oauthError) throw oauthError;
-    } catch (oauthError) {
+    } catch (oauthError: any) {
       console.error('OAuth sign-in failed:', oauthError);
-      try {
-        openSignIn({
-          fallbackRedirectUrl: '/',
-          signUpFallbackRedirectUrl: '/',
-        });
+      setError(oauthError?.message || 'Gagal memulai login sosial. Mengalihkan ke halaman login...');
+      setTimeout(() => {
         handleClose();
-      } catch {
         router.push('/sign-in');
-      }
+      }, 600);
+    } finally {
+      setSubmitting(false);
     }
   };
 
