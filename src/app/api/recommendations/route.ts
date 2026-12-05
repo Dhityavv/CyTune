@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getAutoplayCandidates } from '@/lib/youtube';
 import { scoreCandidate, UserSignals } from '@/lib/recommender';
 import { Track, RecommendedTrack } from '@/types/music';
+import { checkRateLimit, getClientIp } from '@/lib/rateLimit';
 
 // Client-supplied signal lists are unauthenticated: cap length and item size.
 const MAX_ITEMS = 500;
@@ -15,6 +16,10 @@ function stringList(value: unknown): string[] {
 }
 
 export async function POST(req: NextRequest) {
+  const rate = checkRateLimit(`recommendations:${getClientIp(req)}`, 30, 60_000);
+  if (!rate.ok) {
+    return NextResponse.json({ error: 'Too many requests. Please try again shortly.' }, { status: 429, headers: { 'Retry-After': String(rate.retryAfterSec) } });
+  }
   try {
     // The body is unauthenticated, so cap it before parsing
     const raw = await req.text();

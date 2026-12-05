@@ -366,3 +366,131 @@ export async function getAutoplayCandidates(seedTrack: Track): Promise<Track[]> 
   }
 }
 
+export interface HomeAlbum {
+  id: string;
+  title: string;
+  artist: string;
+  thumbnail: string;
+  year?: string;
+}
+
+export interface HomePlaylist {
+  id: string;
+  title: string;
+  author: string;
+  thumbnail: string;
+}
+
+export interface HomeVideo {
+  id: string;
+  title: string;
+  artist: string;
+  thumbnail: string;
+  duration: number;
+  durationFormatted: string;
+}
+
+function getThumb(item: any, fallbackId = ''): string {
+  const raw =
+    item?.thumbnails?.[0]?.url ||
+    item?.thumbnail?.contents?.[0]?.url ||
+    item?.thumbnail?.[0]?.url ||
+    (fallbackId ? `https://i.ytimg.com/vi/${fallbackId}/hqdefault.jpg` : '');
+  return raw ? getHighResCover(raw) : '';
+}
+
+function asText(v: any): string {
+  if (!v) return '';
+  if (typeof v === 'string') return v;
+  return v.text || v.name || v.title || '';
+}
+
+function mapVideoItem(item: any): HomeVideo | null {
+  const id = item?.id || item?.video_id;
+  const title = asText(item?.title);
+  if (!id || !title) return null;
+  const durationSec = item?.duration?.seconds || 0;
+  const durationFormatted =
+    item?.duration?.text ||
+    (durationSec > 0 ? `${Math.floor(durationSec / 60)}:${(durationSec % 60).toString().padStart(2, '0')}` : '');
+  return {
+    id,
+    title,
+    artist: item?.artists?.[0]?.name || item?.author?.name || asText(item?.short_byline_text) || 'YouTube Music',
+    thumbnail: getThumb(item, id),
+    duration: durationSec,
+    durationFormatted,
+  };
+}
+
+export async function searchVideos(query: string, limit = 12): Promise<HomeVideo[]> {
+  try {
+    const yt = await getInnertube();
+    const res = await yt.music.search(query, { type: 'video' } as any);
+    const shelf = res.contents?.[0] as any;
+    const items = shelf?.contents || [];
+    const out: HomeVideo[] = [];
+    for (const item of items) {
+      const v = mapVideoItem(item);
+      if (v) out.push(v);
+      if (out.length >= limit) break;
+    }
+    return out;
+  } catch (e) {
+    console.warn('searchVideos error', e);
+    return [];
+  }
+}
+
+export async function searchAlbums(query: string, limit = 10): Promise<HomeAlbum[]> {
+  try {
+    const yt = await getInnertube();
+    const res = await yt.music.search(query, { type: 'album' } as any);
+    const shelf = res.contents?.[0] as any;
+    const items = shelf?.contents || [];
+    const out: HomeAlbum[] = [];
+    for (const item of items) {
+      const id = item?.id;
+      const title = asText(item?.title) || asText(item?.name);
+      if (!id || !title) continue;
+      out.push({
+        id,
+        title,
+        artist: item?.artists?.[0]?.name || item?.author?.name || asText(item?.subtitle) || 'Various Artists',
+        thumbnail: getThumb(item),
+        year: item?.year || asText(item?.subtitle)?.match(/\b(19|20)\d{2}\b/)?.[0],
+      });
+      if (out.length >= limit) break;
+    }
+    return out;
+  } catch (e) {
+    console.warn('searchAlbums error', e);
+    return [];
+  }
+}
+
+export async function searchPlaylists(query: string, limit = 10): Promise<HomePlaylist[]> {
+  try {
+    const yt = await getInnertube();
+    const res = await yt.music.search(query, { type: 'playlist' } as any);
+    const shelf = res.contents?.[0] as any;
+    const items = shelf?.contents || [];
+    const out: HomePlaylist[] = [];
+    for (const item of items) {
+      const id = item?.id;
+      const title = asText(item?.title) || asText(item?.name);
+      if (!id || !title) continue;
+      out.push({
+        id,
+        title,
+        author: item?.author?.name || asText(item?.subtitle) || 'YouTube Music',
+        thumbnail: getThumb(item),
+      });
+      if (out.length >= limit) break;
+    }
+    return out;
+  } catch (e) {
+    console.warn('searchPlaylists error', e);
+    return [];
+  }
+}

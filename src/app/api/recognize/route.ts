@@ -1,23 +1,31 @@
 import { NextResponse } from 'next/server';
+import { checkRateLimit, getClientIp } from '@/lib/rateLimit';
+
+const MAX_AUDIO_BYTES = 8 * 1024 * 1024;
 
 export async function POST(request: Request) {
+  const rate = checkRateLimit(`recognize:${getClientIp(request)}`, 10, 60_000);
+  if (!rate.ok) {
+    return NextResponse.json({ error: 'Too many requests. Please try again shortly.' }, { status: 429, headers: { 'Retry-After': String(rate.retryAfterSec) } });
+  }
   try {
     const formData = await request.formData();
-    const mode = formData.get('mode') as string; // 'humming' | 'lyrics'
-    const query = formData.get('query') as string;
-    const audioFile = formData.get('file') as File | null;
+    const mode = String(formData.get('mode') || ''); // 'humming' | 'lyrics'
+    const query = String(formData.get('query') || '');
+    const audioFile = formData.get('file');
 
     // Mode A: Search by lyrics fragment
     if (mode === 'lyrics') {
-      if (!query || !query.trim()) {
+      const normalizedQuery = query.trim().slice(0, 200);
+      if (!normalizedQuery) {
         return NextResponse.json({ error: 'Lyric query is required' }, { status: 400 });
       }
 
       // 1. Try LRCLIB full text search
       try {
         const lrcRes = await fetch(
-          `https://lrclib.net/api/search?q=${encodeURIComponent(query.trim())}`,
-          { headers: { 'User-Agent': 'CyTune/2.0 (web@cytune.stream)' } }
+          `https://lrclib.net/api/search?q=${encodeURIComponent(normalizedQuery)}`,
+          { headers: { 'User-Agent': 'CyTune/2.0 (web@cytune.stream)' }, signal: AbortSignal.timeout(8000) }
         );
 
         if (lrcRes.ok) {
@@ -44,13 +52,14 @@ export async function POST(request: Request) {
 
       // 2. Fallback to YouTube Music search via existing internal search
       const ytRes = await fetch(
-        `${new URL(request.url).origin}/api/search?q=${encodeURIComponent(query.trim() + ' lyrics')}`
+        `${new URL(request.url).origin}/api/search?q=${encodeURIComponent(normalizedQuery + ' lyrics')}`,
+        { signal: AbortSignal.timeout(8000) }
       );
       if (ytRes.ok) {
         const ytData = await ytRes.json();
         const matches = (ytData.tracks || []).slice(0, 8).map((t: any) => ({
           ...t,
-          snippet: `YouTube Music search match for "${query.trim()}"`,
+          snippet: `YouTube Music search match for "${normalizedQuery}"`,
         }));
         return NextResponse.json({ matches, source: 'youtube' });
       }
@@ -60,8 +69,15 @@ export async function POST(request: Request) {
 
     // Mode B: Audio humming / singing recognition
     if (mode === 'humming' || mode === 'audio') {
-      if (!audioFile) {
+      if (!(audioFile instanceof File)) {
         return NextResponse.json({ error: 'Audio recording file is required' }, { status: 400 });
+      }
+      if (audioFile.size <= 0 || audioFile.size > MAX_AUDIO_BYTES) {
+        return NextResponse.json({ error: 'Audio file is invalid or too large' }, { status: 400 });
+      }
+      const audioType = (audioFile.type || '').toLowerCase();
+      if (audioType && !audioType.startsWith('audio/') && audioType !== 'application/octet-stream') {
+        return NextResponse.json({ error: 'Unsupported audio file type' }, { status: 415 });
       }
 
       const auddToken = process.env.AUDD_API_TOKEN;
@@ -76,6 +92,7 @@ export async function POST(request: Request) {
         const auddRes = await fetch('https://api.audd.io/recognizeWithOffset/', {
           method: 'POST',
           body: auddForm,
+          signal: AbortSignal.timeout(15000),
         });
 
         if (auddRes.ok) {
@@ -104,7 +121,7 @@ export async function POST(request: Request) {
     }
 
     return NextResponse.json({ error: 'Invalid mode' }, { status: 400 });
-  } catch (err: any) {
-    return NextResponse.json({ error: err.message || 'Recognition failed' }, { status: 500 });
+  } catch {
+    return NextResponse.json({ error: 'Recognition failed' }, { status: 500 });
   }
 }

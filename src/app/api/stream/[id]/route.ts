@@ -1,10 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { Readable } from 'node:stream';
 import { getAudioDownloadStream, getFallbackAudioUrl, getInnertube } from '@/lib/youtube';
+import { checkRateLimit, getClientIp } from '@/lib/rateLimit';
 
 const VIDEO_ID = /^[A-Za-z0-9_-]{8,24}$/;
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const rate = checkRateLimit(`stream:${getClientIp(req)}`, 120, 60_000);
+  if (!rate.ok) {
+    return NextResponse.json({ error: 'Too many requests. Please try again shortly.' }, { status: 429, headers: { 'Retry-After': String(rate.retryAfterSec) } });
+  }
   const { id } = await params;
 
   if (!id || !VIDEO_ID.test(id)) {

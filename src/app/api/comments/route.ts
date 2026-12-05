@@ -86,33 +86,40 @@ export async function POST(request: Request) {
     const supabase = await createSupabaseServerClient();
     if (supabase) {
       const { data: authData } = await supabase.auth.getUser();
-      if (authData?.user) {
-        const { data, error } = await supabase
-          .from('comments')
-          .insert({
-            song_id: songId,
-            user_id: authData.user.id,
-            content: content.trim(),
-            parent_comment_id: parentCommentId || null,
-            status: 'published',
-          })
-          .select()
-          .single();
-
-        if (!error && data) {
-          return NextResponse.json({ comment: data });
-        }
+      if (!authData?.user) {
+        return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
       }
+
+      const { data, error } = await supabase
+        .from('comments')
+        .insert({
+          song_id: songId,
+          user_id: authData.user.id,
+          content: String(content).trim().slice(0, 1000),
+          parent_comment_id: parentCommentId || null,
+          status: 'published',
+        })
+        .select()
+        .single();
+
+      if (error || !data) {
+        return NextResponse.json({ error: 'Failed to post comment' }, { status: 500 });
+      }
+
+      return NextResponse.json({ comment: data });
     }
 
-    // Local fallback creation
+    // Local fallback creation (demo mode when Supabase is not configured)
     const newComment = {
       id: 'local_' + Date.now(),
       song_id: songId,
-      user_id: user?.id || 'guest_' + Date.now(),
-      user_name: user?.display_name || 'Listener',
-      avatar_url: user?.avatar_url || '',
-      content: content.trim(),
+      user_id: typeof user?.id === 'string' && user.id ? user.id : 'guest_local',
+      user_name:
+        typeof user?.display_name === 'string' && user.display_name.trim()
+          ? user.display_name.trim().slice(0, 60)
+          : 'Listener',
+      avatar_url: typeof user?.avatar_url === 'string' ? user.avatar_url : '',
+      content: String(content).trim().slice(0, 1000),
       parent_comment_id: parentCommentId || null,
       likes: 0,
       created_at: new Date().toISOString(),
@@ -124,8 +131,8 @@ export async function POST(request: Request) {
     localCommentsStore[songId].unshift(newComment);
 
     return NextResponse.json({ comment: newComment });
-  } catch (err: any) {
-    return NextResponse.json({ error: err.message || 'Failed to post comment' }, { status: 500 });
+  } catch {
+    return NextResponse.json({ error: 'Failed to post comment' }, { status: 500 });
   }
 }
 
@@ -141,17 +148,29 @@ export async function DELETE(request: Request) {
 
     const supabase = await createSupabaseServerClient();
     if (supabase) {
-      const { error } = await supabase.from('comments').delete().eq('id', commentId);
-      if (!error) return NextResponse.json({ success: true });
+      const { data: authData } = await supabase.auth.getUser();
+      if (!authData?.user) {
+        return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+      }
+
+      const { error } = await supabase
+        .from('comments')
+        .delete()
+        .eq('id', commentId)
+        .eq('user_id', authData.user.id);
+      if (error) {
+        return NextResponse.json({ error: 'Failed to delete comment' }, { status: 500 });
+      }
+      return NextResponse.json({ success: true });
     }
 
-    // Local fallback deletion
+    // Local fallback deletion (demo mode when Supabase is not configured)
     if (localCommentsStore[songId]) {
       localCommentsStore[songId] = localCommentsStore[songId].filter((c) => c.id !== commentId);
     }
 
     return NextResponse.json({ success: true });
-  } catch (err: any) {
-    return NextResponse.json({ error: err.message || 'Failed to delete comment' }, { status: 500 });
+  } catch {
+    return NextResponse.json({ error: 'Failed to delete comment' }, { status: 500 });
   }
 }

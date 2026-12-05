@@ -50,11 +50,17 @@ export default function ProfilePage() {
         const plays = await db.history.toArray();
         setHistory(plays.filter((item) => (item.userId || 'guest') === activeUserId));
 
-        const savedGuess = localStorage.getItem('cytune-guess-song-best') || localStorage.getItem('orbittune-guess-song-best');
+        const savedGuess =
+          localStorage.getItem(`cytune-guess-song-best-${activeUserId}`) ||
+          localStorage.getItem(`orbittune-guess-song-best-${activeUserId}`);
         if (savedGuess) setGuessBest(parseInt(savedGuess, 10));
+        else setGuessBest(0);
 
-        const savedTrivia = localStorage.getItem('cytune-trivia-best') || localStorage.getItem('orbittune-trivia-best');
+        const savedTrivia =
+          localStorage.getItem(`cytune-trivia-best-${activeUserId}`) ||
+          localStorage.getItem(`orbittune-trivia-best-${activeUserId}`);
         if (savedTrivia) setTriviaBest(parseInt(savedTrivia, 10));
+        else setTriviaBest(0);
       } catch {
         // ignore
       }

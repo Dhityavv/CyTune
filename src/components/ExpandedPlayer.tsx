@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   ChevronDown,
@@ -42,6 +42,9 @@ function formatTime(seconds: number): string {
   const secs = Math.floor(seconds % 60);
   return `${mins}:${secs.toString().padStart(2, '0')}`;
 }
+
+// Raw player time, no artificial lead offset — keeps lyrics locked to audio.
+const VOCAL_ANTICIPATION_LEAD = 0;
 
 export default function ExpandedPlayer() {
   const {
@@ -167,31 +170,87 @@ export default function ExpandedPlayer() {
     }
   };
 
-  // Synchronized vocal time with calibrated lead compensation (+0.45s)
-  const syncedTime = currentTime + 0.45;
+  // Synchronized vocal time — raw player time, no artificial lead offset.
+  const syncedTime = currentTime + VOCAL_ANTICIPATION_LEAD;
 
-  // Find active lyric index
-  let activeLyricIdx = -1;
-  if (lyrics?.lines && lyrics.lines.length > 0) {
+  // Compute Active Lyric Line Index + Instrumental state
+  const {
+    activeLyricIdx,
+    isInstrumental,
+    activeLineGapBefore,
+  } = useMemo(() => {
+    if (!lyrics?.lines || lyrics.lines.length === 0) {
+      return { activeLyricIdx: -1, isInstrumental: false, activeLineGapBefore: 0 };
+    }
+
+    let idx = -1;
     for (let i = 0; i < lyrics.lines.length; i++) {
       if (syncedTime >= lyrics.lines[i].time) {
-        activeLyricIdx = i;
+        idx = i;
       } else {
         break;
       }
     }
-  }
+
+    let instrumental = false;
+    let gapBefore = 0;
+    if (idx >= 0) {
+      const activeLine = lyrics.lines[idx];
+      const activeEnd = activeLine.endTime ?? activeLine.time;
+      const nextLine = lyrics.lines[idx + 1];
+      const nextStart = nextLine ? nextLine.time : Infinity;
+
+      if (syncedTime >= activeEnd && syncedTime < nextStart) {
+        instrumental = true;
+      }
+      gapBefore = activeLine.gapBefore ?? 0;
+    }
+
+    return { activeLyricIdx: idx, isInstrumental: instrumental, activeLineGapBefore: gapBefore };
+  }, [syncedTime, lyrics?.lines]);
+
+  const scrollAnimationRef = useRef<number | null>(null);
 
   // Scroll active lyric line into center of the lyrics box only
   // (scrollIntoView would also scroll the whole panel and push the artwork off-screen)
   useEffect(() => {
+    if (activeTab !== 'lyrics') return;
     const container = lyricsContainerRef.current;
     const el = activeLyricRef.current;
-    if (activeTab !== 'lyrics' || !container || !el) return;
+    if (!container || !el) return;
+
     const cRect = container.getBoundingClientRect();
     const eRect = el.getBoundingClientRect();
-    const delta = eRect.top - cRect.top - (cRect.height / 2 - eRect.height / 2);
-    container.scrollTo({ top: container.scrollTop + delta, behavior: 'smooth' });
+    const targetScrollTop = container.scrollTop + eRect.top - cRect.top - (cRect.height / 2 - eRect.height / 2);
+
+    // Cancel any ongoing scroll animation
+    if (scrollAnimationRef.current) cancelAnimationFrame(scrollAnimationRef.current);
+
+    const start = container.scrollTop;
+    const change = targetScrollTop - start;
+    const duration = 400; // ms
+    const startTime = performance.now();
+
+    const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3);
+
+    const animate = (now: number) => {
+      const elapsed = now - startTime;
+      const progress = Math.min(elapsed / duration, 1);
+      const eased = easeOutCubic(progress);
+      container.scrollTop = start + change * eased;
+
+      if (progress < 1) {
+        scrollAnimationRef.current = requestAnimationFrame(animate);
+      } else {
+        scrollAnimationRef.current = null;
+      }
+    };
+
+    scrollAnimationRef.current = requestAnimationFrame(animate);
+
+    return () => {
+      if (scrollAnimationRef.current) cancelAnimationFrame(scrollAnimationRef.current);
+    };
   }, [activeLyricIdx, activeTab]);
 
   const progressPercent = duration > 0 ? (currentTime / duration) * 100 : 0;
@@ -458,6 +517,7 @@ export default function ExpandedPlayer() {
                             isPast={isPast}
                             currentTime={syncedTime}
                             size="md"
+                            isInstrumental={isInstrumental && idx === activeLyricIdx}
                           />
                         </div>
                       );

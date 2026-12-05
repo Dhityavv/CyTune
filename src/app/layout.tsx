@@ -1,4 +1,4 @@
-import { ClerkProvider } from '@clerk/nextjs';
+﻿import { ClerkProvider } from '@clerk/nextjs';
 import { dark } from '@clerk/themes';
 import type { Metadata } from 'next';
 import Script from 'next/script';
@@ -10,13 +10,13 @@ import MobileNav from '@/components/MobileNav';
 import BottomPlayer from '@/components/BottomPlayer';
 import ExpandedPlayer from '@/components/ExpandedPlayer';
 import CatMascot from '@/components/CatMascot';
-import QueueDrawer from '@/components/QueueDrawer';
 import AddToPlaylistDialog from '@/components/AddToPlaylistDialog';
 import TopNav from '@/components/TopNav';
 import AudioController from '@/components/AudioController';
 import AmbientBackground from '@/components/AmbientBackground';
 import ClerkAuthSync from '@/components/ClerkAuthSync';
 import GlobalAuthModal from '@/components/GlobalAuthModal';
+import SmoothScroll from '@/components/SmoothScroll';
 
 const geistSans = Geist({
   variable: '--font-geist-sans',
@@ -68,6 +68,23 @@ export default function RootLayout({
   return (
     <html lang="en" className={`${geistSans.variable} ${geistMono.variable} dark h-full`}>
       <head>
+        <meta name="color-scheme" content="dark light" />
+        <Script id="cytune-speculation-rules" type="speculationrules">
+          {JSON.stringify({
+            prerender: [
+              {
+                source: 'list',
+                urls: ['/', '/search', '/library'],
+              },
+            ],
+            prefetch: [
+              {
+                source: 'list',
+                urls: ['/room', '/games', '/store', '/find-my-song', '/insights'],
+              },
+            ],
+          })}
+        </Script>
         <Script
           id="cytune-theme-init"
           strategy="beforeInteractive"
@@ -118,14 +135,12 @@ export default function RootLayout({
             {/* Main Content Column with Persistent Top Navigation */}
             <div className="flex-1 flex flex-col h-full overflow-hidden">
               <TopNav />
-              <main id="main-content" tabIndex={-1} className="flex-1 overflow-y-auto px-4 sm:px-8 lg:px-10 pt-4 md:pt-6 pb-36 md:pb-32">
+              <main id="main-content" tabIndex={-1} className="flex-1 overflow-y-auto px-4 sm:px-8 lg:px-10 pt-4 md:pt-6 pb-36 md:pb-32 [scrollbar-gutter:stable]">
                 <div className="max-w-7xl mx-auto w-full">{children}</div>
               </main>
             </div>
           </div>
-
-          {/* Collapsible Slide-over Queue Drawer */}
-          <QueueDrawer />
+          <SmoothScroll />
 
           {/* Global Add to Playlist dialog */}
           <AddToPlaylistDialog />

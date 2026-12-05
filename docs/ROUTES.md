@@ -34,7 +34,19 @@
 - **Purpose:** About text, live Dexie stats (liked / playlists / history counts), Ko-fi support links.
 - No query params.
 
-There are **no other page routes, no dynamic segment pages, no middleware, and no error/loading boundary files** (no `not-found.tsx`, no `error.tsx`, no `loading.tsx` in `src/app/`).
+### `GET /sign-in` & `GET /sign-up` — Clerk Authentication
+- **Files:** `src/app/sign-in/[[...sign-in]]/page.tsx`, `src/app/sign-up/[[...sign-up]]/page.tsx`
+- **Purpose:** Hosted Clerk `<SignIn />` and `<SignUp />` pages (used as fallback/direct routes alongside `AuthModal`).
+
+### `GET /sso-callback` — OAuth Callback
+- **File:** `src/app/sso-callback/page.tsx`
+- **Purpose:** Handles Clerk OAuth/SSO redirect callbacks (Google, GitHub, Discord).
+
+### `GET /robots.txt` & `GET /sitemap.xml` — SEO Metadata Routes
+- **Files:** `src/app/robots.ts`, `src/app/sitemap.ts`
+- **Purpose:** Configures crawler rules (disallowing `/sign-in`, `/sign-up`, `/sso-callback`, `/profile/edit`, `/api/`) and generates the XML sitemap for public routes.
+
+> Clerk auth middleware is configured in `src/proxy.ts`.
 
 ## 2. API Routes (Node runtime, under `src/app/api/`)
 

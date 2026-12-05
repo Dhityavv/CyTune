@@ -408,11 +408,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       if (!existing) {
         return { success: false, error: 'No account found with this email.' };
       }
-      const code = Math.floor(100000 + Math.random() * 900000).toString();
-      if (typeof window !== 'undefined') {
-        sessionStorage.setItem(`reset_${cleanEmail}`, code);
-      }
-      return { success: true };
+      return {
+        success: false,
+        error: 'Password reset is unavailable in local-only mode. Configure Supabase auth to send reset codes.',
+      };
     } catch (e: any) {
       return { success: false, error: e.message || 'Failed to process password reset.' };
     }
@@ -446,8 +445,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         return { success: false, error: 'Account not found.' };
       }
       const storedCode = typeof window !== 'undefined' ? sessionStorage.getItem(`reset_${cleanEmail}`) : null;
-      if (otp.trim() !== storedCode && otp.trim() !== '123456') {
-        return { success: false, error: 'Invalid verification code.' };
+      if (!storedCode || otp.trim() !== storedCode) {
+        return { success: false, error: 'Invalid or expired verification code.' };
       }
       if (!newPassword || newPassword.length < 6) {
         return { success: false, error: 'New password must be at least 6 characters.' };

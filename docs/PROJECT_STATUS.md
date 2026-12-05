@@ -90,3 +90,11 @@
 - Playback internals: docs/MUSIC_ENGINE.md
 - Storage: docs/DATA_STRUCTURE.md
 - Assets: docs/ASSETS.md
+
+
+---
+
+## Recent Updates (2026-12-04)
+- **Auth Modal OAuth Flow (`src/components/AuthModal.tsx`):** Added `submitting` guard for social login buttons (Google, GitHub, Discord), removed unused `openSignIn` call, and ensured clean error feedback + redirect to `/sign-in` when Clerk `signIn` is not ready or fails.
+- **Security & Config (`src/app/layout.tsx`):** Removed hardcoded `publishableKey` fallback on `ClerkProvider` so it strictly reads `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`.
+- **Technical SEO (`src/app/layout.tsx`, `src/app/robots.ts`, `src/app/sitemap.ts`):** Added `metadataBase`, `alternates.canonical`, `openGraph`, and `twitter` metadata, plus dynamic `robots.txt` and `sitemap.xml` routes.

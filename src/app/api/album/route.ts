@@ -1,14 +1,22 @@
 import { NextResponse } from 'next/server';
 import { getInnertube, searchMusic } from '@/lib/youtube';
 import { getHighResCover, Track } from '@/types/music';
+import { checkRateLimit, getClientIp } from '@/lib/rateLimit';
 
 export async function GET(request: Request) {
+  const rate = checkRateLimit(`album:${getClientIp(request)}`, 60, 60_000);
+  if (!rate.ok) {
+    return NextResponse.json({ error: 'Too many requests. Please try again shortly.' }, { status: 429, headers: { 'Retry-After': String(rate.retryAfterSec) } });
+  }
   const { searchParams } = new URL(request.url);
-  const id = searchParams.get('id');
-  const query = searchParams.get('q');
+  const id = searchParams.get('id')?.trim() || '';
+  const query = searchParams.get('q')?.trim() || '';
 
   if (!id && !query) {
     return NextResponse.json({ error: 'Album ID or title query is required' }, { status: 400 });
+  }
+  if (id.length > 120 || query.length > 200) {
+    return NextResponse.json({ error: 'Album query is too long' }, { status: 400 });
   }
 
   try {
@@ -75,7 +83,8 @@ export async function GET(request: Request) {
       },
       tracks,
     });
-  } catch (err: any) {
-    return NextResponse.json({ error: err.message || 'Failed to fetch album' }, { status: 500 });
+  } catch (error) {
+    console.error('API Album Error:', error);
+    return NextResponse.json({ error: 'Failed to fetch album' }, { status: 500 });
   }
 }

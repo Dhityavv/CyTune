@@ -76,6 +76,16 @@ body {
   letter-spacing: -0.01em;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  color-scheme: dark light;
+}
+
+h1, h2, h3, h4, h5, h6 {
+  text-wrap: pretty;
+}
+
+p {
+  text-wrap: balance;
+  max-width: 65ch;
 }
 
 ::selection {
@@ -83,16 +93,72 @@ body {
   color: #101114;
 }
 
-/* Hide all scrollbars (scroll tetap berfungsi, tanpa bilah putih) */
+/* Hide ALL scrollbars across the entire site (scroll tetap berfungsi, tanpa bilah scroll terlihat) */
 html, body {
   scrollbar-width: none; /* Firefox */
-  -ms-overflow-style: none; /* IE/Edge legacy */
+  -ms-overflow-style: none; /* IE/Edge */
 }
 
 ::-webkit-scrollbar {
   width: 0;
   height: 0;
   display: none;
+}
+
+/* Prevent layout shift when scrollbar appears/disappears */
+html {
+  scrollbar-gutter: stable;
+}
+
+/* Native <dialog> backdrop — QueueDrawer slide-over */
+dialog::backdrop {
+  background: rgba(16, 17, 20, 0.45);
+  backdrop-filter: blur(6px);
+}
+
+/* QueueDrawer as right-side full-height drawer (dialog UA stylesheet centers by default) */
+dialog[data-queuedrawer] {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: auto;
+  width: 100vw;
+  height: 100vh;
+  max-width: 384px; /* max-w-96 */
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+/* View transitions — progressive enhancement for same-document navigation */
+@view-transition {
+  navigation: auto;
+}
+
+/* Form validation — show feedback only after user interaction (:user-*) */
+input:user-invalid,
+textarea:user-invalid,
+select:user-invalid {
+  border-color: rgba(255, 80, 80, 0.5);
+  outline-color: rgba(255, 80, 80, 0.8);
+}
+
+input:user-valid,
+textarea:user-valid,
+select:user-valid {
+  border-color: rgba(16, 185, 129, 0.5);
+  outline-color: rgba(16, 185, 129, 0.8);
+}
+
+/* Inputs that size to their content */
+input[is],
+input[is="search"],
+input[type="search"],
+input:where([field-sizing]) {
+  field-sizing: content;
 }
 
 /* Consistent keyboard focus treatment across controls and links */

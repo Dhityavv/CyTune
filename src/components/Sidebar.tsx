@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import { useState, useRef } from 'react';
 import AppLink from '@/components/AppLink';
@@ -20,6 +20,8 @@ import {
 } from 'lucide-react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '@/lib/db';
+import { useAuthStore } from '@/store/useAuthStore';
+import { useT } from '@/store/useLangStore';
 
 interface NavItemProps {
   href: string;
@@ -40,10 +42,16 @@ function NavItem({
   badge,
   onNavigate,
 }: NavItemProps) {
+  const anchorId = `nav-${href.replace(/\//g, '-')}`;
+  const tooltipId = `tooltip-${href.replace(/\//g, '-')}`;
+
   return (
     <AppLink
       href={href}
+      id={anchorId}
       aria-label={label}
+      popoverTarget={tooltipId}
+      style={{ anchorName: `--${anchorId}` as any }}
       onClick={onNavigate}
       className={`group relative flex items-center ${
         isExpanded ? 'gap-3.5 px-3.5 py-2.5' : 'justify-center p-3'
@@ -64,9 +72,18 @@ function NavItem({
       {isExpanded && <span className="flex-1 truncate tracking-tight">{label}</span>}
       {isExpanded && badge}
 
-      {/* Floating Tooltip when collapsed */}
+      {/* Tooltip: Anchor Positioning + Popover Hint (semantik, native light-dismiss) */}
       {!isExpanded && (
-        <div className="absolute left-full ml-3 px-2.5 py-1 rounded-lg bg-surface-elevated border border-border-subtle text-text-primary text-xs font-semibold whitespace-nowrap opacity-0 pointer-events-none group-hover:opacity-100 transition-opacity z-50 shadow-xl">
+        <div
+          id={tooltipId}
+          popover="hint"
+          style={{
+            positionAnchor: `--${anchorId}`,
+            position: 'absolute',
+            insetArea: 'right',
+          }}
+          className="px-2.5 py-1 rounded-lg bg-surface-elevated border border-border-subtle text-text-primary text-xs font-semibold whitespace-nowrap z-50 shadow-xl"
+        >
           {label}
         </div>
       )}
@@ -107,6 +124,7 @@ export default function Sidebar() {
 
   // When clicking a navigation link, immediately clear keyboard focus pin
   // so the sidebar collapses naturally when mouse leaves!
+  const t = useT();
   const handleNavigate = () => {
     if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
       document.activeElement.blur();
@@ -117,14 +135,14 @@ export default function Sidebar() {
   const playlists = useLiveQuery(() => db.playlists.toArray(), [], []);
 
   const primaryNav = [
-    { label: 'Explore & Charts', href: '/', icon: Compass },
-    { label: 'Search', href: '/search', icon: Search },
-    { label: 'My Library', href: '/library', icon: Library },
+    { label: t('mainPage'), href: '/', icon: Compass },
+    { label: t('explore'), href: '/search', icon: Search },
+    { label: t('library'), href: '/library', icon: Library },
   ];
 
   const discoveryNav = [
-    { label: 'Mini Games', href: '/games', icon: Gamepad2 },
-    { label: 'Cosmetic Store', href: '/store', icon: Palette },
+    { label: t('miniGames'), href: '/games', icon: Gamepad2 },
+    { label: t('cosmeticStore'), href: '/store', icon: Palette },
     { label: 'Listening Room', href: '/room', icon: Radio },
     { label: 'Find My Song', href: '/find-my-song', icon: Sparkles },
     { label: 'Listening Insights', href: '/insights', icon: BarChart2 },
@@ -133,13 +151,16 @@ export default function Sidebar() {
   const handleCreatePlaylist = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newName.trim()) return;
-    const id = 'pl_' + Date.now();
+    const id =
+      typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `pl_${Date.now()}`;
     await db.playlists.add({
       id,
       name: newName.trim(),
+      description: '',
+      tracks: [],
       createdAt: Date.now(),
       updatedAt: Date.now(),
-      tracks: [],
+      userId: useAuthStore.getState().user?.id || 'guest',
     });
     setNewName('');
     setIsCreating(false);
@@ -214,7 +235,7 @@ export default function Sidebar() {
             <div className="space-y-1 pt-2 border-t border-border-subtle">
               {isExpanded && (
                 <span className="px-3 text-[10px] font-bold text-text-muted uppercase tracking-[0.14em] block pb-1">
-                  Entertainment
+                  {t('mainPage') === 'Main Page' ? 'Entertainment' : 'Hiburan'}
                 </span>
               )}
               {discoveryNav.map((item) => {
@@ -239,12 +260,12 @@ export default function Sidebar() {
                 <>
                   <div className="flex items-center justify-between px-3 pb-1">
                     <span className="text-[10px] font-bold text-text-muted uppercase tracking-[0.14em]">
-                      Playlists
+                      {t('mainPage') === 'Main Page' ? 'Playlists' : 'Playlist'}
                     </span>
                     <button
                       type="button"
                       onClick={() => setIsCreating(!isCreating)}
-                      aria-label="Create playlist"
+                      aria-label={t('mainPage') === 'Main Page' ? 'Create playlist' : 'Buat playlist'}
                       className="min-w-11 min-h-11 rounded-lg text-text-muted hover:text-text-primary hover:bg-surface transition-colors flex items-center justify-center"
                     >
                       <Plus className="w-3.5 h-3.5" />
@@ -257,8 +278,11 @@ export default function Sidebar() {
                         type="text"
                         value={newName}
                         onChange={(e) => setNewName(e.target.value)}
-                        placeholder="Playlist name..."
+                        placeholder={t('mainPage') === 'Main Page' ? 'Playlist name...' : 'Nama playlist...'}
                         autoFocus
+                        autoComplete="off"
+                        autoCapitalize="words"
+                        spellCheck={false}
                         className="w-full px-2.5 py-1.5 rounded-lg bg-surface border border-accent/40 text-xs text-text-primary placeholder:text-text-muted focus:outline-none"
                       />
                     </form>
@@ -283,7 +307,7 @@ export default function Sidebar() {
                       ))
                     ) : (
                       <p className="px-3.5 py-2 text-[11px] text-text-muted italic">
-                        No playlists yet
+                        {t('mainPage') === 'Main Page' ? 'No playlists yet' : 'Belum ada playlist'}
                       </p>
                     )}
                   </div>
@@ -294,7 +318,7 @@ export default function Sidebar() {
                   href="/library?tab=playlists"
                   active={pathname === '/library' && activeLibraryTab === 'playlists'}
                   icon={ListMusic}
-                  label="Playlists"
+                  label={t('mainPage') === 'Main Page' ? 'Playlists' : 'Playlist'}
                   isExpanded={false}
                   onNavigate={handleNavigate}
                 />
@@ -307,8 +331,11 @@ export default function Sidebar() {
         <div className="p-2.5 border-t border-border-subtle bg-sidebar/80">
           <AppLink
             href="/info"
+            id="nav-info"
+            aria-label={t('aboutSupport')}
+            popoverTarget="tooltip-info"
+            style={{ anchorName: '--nav-info' as any }}
             onClick={handleNavigate}
-            aria-label="About & Support"
             className={`group relative flex items-center ${
               isExpanded ? 'gap-3 px-3 py-2' : 'justify-center p-2.5'
             } rounded-xl text-xs font-medium transition-colors ${
@@ -324,13 +351,22 @@ export default function Sidebar() {
             />
             {isExpanded && (
               <div className="flex-1 min-w-0 flex items-center justify-between">
-                <span className="truncate font-semibold">About & Support</span>
+                <span className="truncate font-semibold">{t('aboutSupport')}</span>
                 <span className="text-[10px] text-text-muted font-mono">v3.0</span>
               </div>
             )}
             {!isExpanded && (
-              <div className="absolute left-full ml-3 px-2.5 py-1 rounded-lg bg-surface-elevated border border-border-subtle text-text-primary text-xs font-semibold whitespace-nowrap opacity-0 pointer-events-none group-hover:opacity-100 transition-opacity z-50 shadow-xl">
-                About & Support
+              <div
+                id="tooltip-info"
+                popover="hint"
+                style={{
+                  positionAnchor: '--nav-info',
+                  position: 'absolute',
+                  insetArea: 'right',
+                }}
+                className="px-2.5 py-1 rounded-lg bg-surface-elevated border border-border-subtle text-text-primary text-xs font-semibold whitespace-nowrap z-50 shadow-xl"
+              >
+                {t('aboutSupport')}
               </div>
             )}
           </AppLink>
@@ -339,3 +375,4 @@ export default function Sidebar() {
     </div>
   );
 }
+

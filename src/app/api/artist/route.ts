@@ -1,17 +1,25 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getInnertube } from '@/lib/youtube';
 import { Track } from '@/types/music';
+import { checkRateLimit, getClientIp } from '@/lib/rateLimit';
 
 // Artist pages are re-opened often; cache the upstream payload briefly.
 const artistCache = new Map<string, { payload: unknown; expiresAt: number }>();
 const ARTIST_TTL_MS = 5 * 60 * 1000;
 
 export async function GET(req: NextRequest) {
+  const rate = checkRateLimit(`artist:${getClientIp(req)}`, 60, 60_000);
+  if (!rate.ok) {
+    return NextResponse.json({ error: 'Too many requests. Please try again shortly.' }, { status: 429, headers: { 'Retry-After': String(rate.retryAfterSec) } });
+  }
   const { searchParams } = new URL(req.url);
-  const id = searchParams.get('id');
+  const id = searchParams.get('id')?.trim();
 
-  if (!id || !id.trim()) {
+  if (!id) {
     return NextResponse.json({ error: 'Query parameter id is required' }, { status: 400 });
+  }
+  if (id.length > 120) {
+    return NextResponse.json({ error: 'Artist id is too long' }, { status: 400 });
   }
 
   const cached = artistCache.get(id);

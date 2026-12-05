@@ -23,6 +23,10 @@ export interface LyricsLine {
   endTime?: number; // in seconds
   text: string;
   words?: LyricsWord[];
+  /** True when this line marks an instrumental break (no vocal). */
+  instrumentalBreak?: boolean;
+  /** Estimated gap in seconds before this line starts (for visual spacing). */
+  gapBefore?: number;
 }
 
 export interface SyncedLyrics {

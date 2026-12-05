@@ -65,8 +65,9 @@ function formatCommentTime(timestamp: number): string {
   return `${days}d ago`;
 }
 
-// Precision calibrated vocal lead (+0.45s). Compensates for browser audio buffering & YouTube Iframe clock lag so lyrics highlight right on vocal onset.
-const VOCAL_ANTICIPATION_LEAD = 0.45;
+// Precision vocal alignment. We no longer add a fixed lead offset; instead we
+// read the raw player currentTime so lyrics stay locked to the actual audio.
+const VOCAL_ANTICIPATION_LEAD = 0;
 
 export default function ListeningPage() {
   const router = useRouter();
@@ -332,12 +333,19 @@ export default function ListeningPage() {
     targetPosRef.current.y = e.clientY - rect.top;
   }, []);
 
-  // Synchronized vocal time with calibrated lead compensation (+0.45s)
+  // Synchronized vocal time — raw player time, no artificial lead offset.
   const syncedTime = currentTime + VOCAL_ANTICIPATION_LEAD;
 
-  // Compute Active Lyric Line Index with millisecond-tight anticipation
-  const activeLyricIdx = useMemo(() => {
-    if (!lyrics?.lines || lyrics.lines.length === 0) return -1;
+  // Compute Active Lyric Line Index + Instrumental state
+  const {
+    activeLyricIdx,
+    isInstrumental,
+    activeLineGapBefore,
+  } = useMemo(() => {
+    if (!lyrics?.lines || lyrics.lines.length === 0) {
+      return { activeLyricIdx: -1, isInstrumental: false, activeLineGapBefore: 0 };
+    }
+
     let idx = -1;
     for (let i = 0; i < lyrics.lines.length; i++) {
       if (syncedTime >= lyrics.lines[i].time) {
@@ -346,10 +354,29 @@ export default function ListeningPage() {
         break;
       }
     }
-    return idx;
+
+    // Instrumental detection: playhead is past the active line's endTime
+    // and has not yet reached the next line's start time.
+    let instrumental = false;
+    let gapBefore = 0;
+    if (idx >= 0) {
+      const activeLine = lyrics.lines[idx];
+      const activeEnd = activeLine.endTime ?? activeLine.time;
+      const nextLine = lyrics.lines[idx + 1];
+      const nextStart = nextLine ? nextLine.time : Infinity;
+
+      if (syncedTime >= activeEnd && syncedTime < nextStart) {
+        instrumental = true;
+      }
+      gapBefore = activeLine.gapBefore ?? 0;
+    }
+
+    return { activeLyricIdx: idx, isInstrumental: instrumental, activeLineGapBefore: gapBefore };
   }, [syncedTime, lyrics?.lines]);
 
   // Butter-Smooth Auto-Scroll to Active Lyric (bypassed during manual navigation)
+  const scrollAnimationRef = useRef<number | null>(null);
+
   useEffect(() => {
     if (activeLyricIdx < 0 || isUserNavigatingRef.current) return;
     const container = lyricsContainerRef.current;
@@ -362,20 +389,55 @@ export default function ListeningPage() {
 
     // Center active lyric at 36% height of container for ideal eye-level reading
     const relativeTop = targetRect.top - containerRect.top;
-    const targetScrollTop = currentScroll + relativeTop - containerRect.height * 0.36;
+    const targetScrollTop = Math.max(0, currentScroll + relativeTop - containerRect.height * 0.36);
 
-    container.scrollTo({
-      top: Math.max(0, targetScrollTop),
-      behavior: 'smooth',
-    });
+    // Cancel any ongoing scroll animation
+    if (scrollAnimationRef.current) cancelAnimationFrame(scrollAnimationRef.current);
+
+    const start = currentScroll;
+    const change = targetScrollTop - start;
+    const duration = 400; // ms
+    const startTime = performance.now();
+
+    const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3);
+
+    const animate = (now: number) => {
+      const elapsed = now - startTime;
+      const progress = Math.min(elapsed / duration, 1);
+      const eased = easeOutCubic(progress);
+      container.scrollTop = start + change * eased;
+
+      if (progress < 1) {
+        scrollAnimationRef.current = requestAnimationFrame(animate);
+      } else {
+        scrollAnimationRef.current = null;
+      }
+    };
+
+    scrollAnimationRef.current = requestAnimationFrame(animate);
+
+    return () => {
+      if (scrollAnimationRef.current) cancelAnimationFrame(scrollAnimationRef.current);
+    };
   }, [activeLyricIdx]);
+
+  // Scroll a specific lyric line into view (used by manual line jump)
+  const scrollToLyricLine = useCallback((targetEl: HTMLDivElement | null) => {
+    const container = lyricsContainerRef.current;
+    if (!container || !targetEl) return;
+    const containerRect = container.getBoundingClientRect();
+    const targetRect = targetEl.getBoundingClientRect();
+    const currentScroll = container.scrollTop;
+    const relativeTop = targetRect.top - containerRect.top;
+    const targetScrollTop = currentScroll + relativeTop - containerRect.height * 0.36;
+    container.scrollTo({ top: Math.max(0, targetScrollTop), behavior: 'auto' });
+  }, []);
 
   // Seamless, butter-smooth navigation to any lyric line (jitter-free)
   const navigateToLyricLine = useCallback(
     (targetIdx: number) => {
-      if (!lyrics?.lines || targetIdx < 0 || targetIdx >= lyrics.lines.length) return;
-      const targetLine = lyrics.lines[targetIdx];
-      if (!targetLine) return;
+      const targetLine = lyrics?.lines?.[targetIdx];
+      if (!targetLine || targetIdx < 0 || targetIdx >= (lyrics?.lines?.length ?? 0)) return;
 
       // Lock auto-scroll during manual jump so they don't fight each other
       isUserNavigatingRef.current = true;
@@ -387,25 +449,12 @@ export default function ListeningPage() {
       // 1. Optimistic immediate time update
       usePlayerStore.setState({ currentTime: targetLine.time });
 
-      // 2. Hardware-accelerated smooth scroll immediately to target line
-      const container = lyricsContainerRef.current;
-      const targetEl = lineRefs.current[targetIdx];
-      if (container && targetEl) {
-        const containerRect = container.getBoundingClientRect();
-        const targetRect = targetEl.getBoundingClientRect();
-        const currentScroll = container.scrollTop;
-        const relativeTop = targetRect.top - containerRect.top;
-        const targetScrollTop = currentScroll + relativeTop - containerRect.height * 0.36;
-
-        container.scrollTo({
-          top: Math.max(0, targetScrollTop),
-          behavior: 'smooth',
-        });
-      }
+      // 2. Scroll immediately to target line
+      scrollToLyricLine(lineRefs.current[targetIdx]);
 
       seekTo(targetLine.time);
     },
-    [lyrics?.lines, seekTo]
+    [lyrics?.lines, seekTo, scrollToLyricLine]
   );
 
   // Jump to next or previous lyric line
@@ -1054,6 +1103,7 @@ export default function ListeningPage() {
                       isPast={isPast}
                       currentTime={syncedTime}
                       size="lg"
+                      isInstrumental={isInstrumental && idx === activeLyricIdx}
                     />
                   </div>
                 );

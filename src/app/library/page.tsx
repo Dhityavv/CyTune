@@ -42,6 +42,9 @@ function LibraryContent() {
   const [newPlaylistDescription, setNewPlaylistDescription] = useState('');
   const [createError, setCreateError] = useState('');
   const [isCreatingPlaylist, setIsCreatingPlaylist] = useState(false);
+  const [libraryNotice, setLibraryNotice] = useState('');
+  const [pendingPlaylistDelete, setPendingPlaylistDelete] = useState<{ id: string; name: string } | null>(null);
+  const [confirmClearHistory, setConfirmClearHistory] = useState(false);
 
   // Deep-link compatibility: /library?pl=<id> now opens the dedicated playlist page.
   const playlistParam = searchParams.get('pl');
@@ -52,32 +55,29 @@ function LibraryContent() {
   const user = useAuthStore((s) => s.user);
   const playTrack = usePlayerStore((s) => s.playTrack);
 
+  const activeUserId = user?.id || 'guest';
+
   const favorites = useLiveQuery(async () => {
     const all = await db.likedTracks.orderBy('likedAt').reverse().toArray();
-    if (!user) {
-      return all.filter((t) => !t.userId || t.userId === 'guest');
-    }
-    return all.filter((t) => !t.userId || t.userId === user.id || t.userId === 'guest');
+    return all.filter((t) => (t.userId || 'guest') === activeUserId);
   }, [user?.id]);
 
   const history = useLiveQuery(async () => {
     const raw = await db.history.orderBy('playedAt').reverse().toArray();
-    const activeUserId = user?.id || 'guest';
-    const filtered = raw.filter((h) => !h.userId || h.userId === activeUserId);
+    const filtered = raw.filter((h) => (h.userId || 'guest') === activeUserId);
     const seen = new Set<string>();
-    return filtered.filter((h) => {
-      if (seen.has(h.trackId)) return false;
-      seen.add(h.trackId);
-      return true;
-    }).slice(0, 50);
+    return filtered
+      .filter((h) => {
+        if (seen.has(h.trackId)) return false;
+        seen.add(h.trackId);
+        return true;
+      })
+      .slice(0, 50);
   }, [user?.id]);
 
   const playlists = useLiveQuery(async () => {
     const all = await db.playlists.orderBy('updatedAt').reverse().toArray();
-    if (!user) {
-      return all.filter((p) => !p.userId || p.userId === 'guest');
-    }
-    return all.filter((p) => !p.userId || p.userId === user.id || p.userId === 'guest');
+    return all.filter((p) => (p.userId || 'guest') === activeUserId);
   }, [user?.id]);
 
   const handlePlayAll = (tracks: Track[], shuffle: boolean = false) => {
@@ -122,19 +122,30 @@ function LibraryContent() {
     router.push(`/playlist?id=${id}`);
   };
 
-  const handleDeletePlaylist = async (id: string, name: string) => {
-    if (confirm(`Delete playlist "${name}"?`)) {
-      await db.playlists.delete(id);
-    }
+  const handleDeletePlaylist = (id: string, name: string) => {
+    setConfirmClearHistory(false);
+    setPendingPlaylistDelete({ id, name });
   };
 
-  const handleClearHistory = async () => {
-    if (!confirm('Are you sure you want to clear your listening history?')) return;
+  const confirmDeletePlaylist = async () => {
+    if (!pendingPlaylistDelete) return;
+    await db.playlists.delete(pendingPlaylistDelete.id);
+    setLibraryNotice(`Deleted playlist "${pendingPlaylistDelete.name}".`);
+    setPendingPlaylistDelete(null);
+  };
 
+  const handleClearHistory = () => {
+    setPendingPlaylistDelete(null);
+    setConfirmClearHistory(true);
+  };
+
+  const confirmClearHistoryAction = async () => {
     const activeUserId = user?.id || 'guest';
     await db.history
       .filter((item) => (item.userId || 'guest') === activeUserId)
       .delete();
+    setConfirmClearHistory(false);
+    setLibraryNotice('Listening history cleared.');
   };
 
   // ---- CSV Import / Export for playlists ----
@@ -143,7 +154,7 @@ function LibraryContent() {
     const allPlaylists = await db.playlists.toArray();
     const all = allPlaylists.filter((playlist) => (playlist.userId || 'guest') === activeUserId);
     if (!all.length) {
-      alert('No playlists to export.');
+      setLibraryNotice('No playlists to export.');
       return;
     }
     const esc = (v: string) => `"${String(v ?? '').replace(/"/g, '""')}"`;
@@ -167,13 +178,14 @@ function LibraryContent() {
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
+    setLibraryNotice(`Exported ${all.length} playlist${all.length === 1 ? '' : 's'}.`);
   };
 
   const handleImportCsv = async (file: File) => {
     const text = await file.text();
     const lines = text.split(/\r?\n/).filter((l) => l.trim().length > 0);
     if (lines.length < 2) {
-      alert('CSV is empty or invalid.');
+      setLibraryNotice('CSV is empty or invalid.');
       return;
     }
     // simple CSV parse (quoted fields)
@@ -232,7 +244,7 @@ function LibraryContent() {
       });
       count++;
     }
-    alert(`Imported ${count} playlist(s).`);
+    setLibraryNotice(`Imported ${count} playlist${count === 1 ? '' : 's'}.`);
   };
 
   const handleImportFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -403,6 +415,54 @@ function LibraryContent() {
             </div>
           </div>
 
+          {libraryNotice && (
+            <p role="status" className="text-[11px] text-text-secondary">
+              {libraryNotice}
+            </p>
+          )}
+
+          {pendingPlaylistDelete && (
+            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border-subtle bg-surface/70 px-3 py-2 text-[11px]">
+              <span className="text-text-secondary">
+                Delete playlist &quot;{pendingPlaylistDelete.name}&quot;?
+              </span>
+              <button
+                type="button"
+                onClick={confirmDeletePlaylist}
+                className="rounded-lg border border-red-400/30 px-2.5 py-1 text-red-300 hover:bg-red-500/10 transition-colors"
+              >
+                Delete
+              </button>
+              <button
+                type="button"
+                onClick={() => setPendingPlaylistDelete(null)}
+                className="rounded-lg border border-border-subtle px-2.5 py-1 text-text-secondary hover:bg-surface-elevated transition-colors"
+              >
+                Cancel
+              </button>
+            </div>
+          )}
+
+          {confirmClearHistory && (
+            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border-subtle bg-surface/70 px-3 py-2 text-[11px]">
+              <span className="text-text-secondary">Clear your listening history?</span>
+              <button
+                type="button"
+                onClick={confirmClearHistoryAction}
+                className="rounded-lg border border-red-400/30 px-2.5 py-1 text-red-300 hover:bg-red-500/10 transition-colors"
+              >
+                Clear
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmClearHistory(false)}
+                className="rounded-lg border border-border-subtle px-2.5 py-1 text-text-secondary hover:bg-surface-elevated transition-colors"
+              >
+                Cancel
+              </button>
+            </div>
+          )}
+
           {/* Inline Create Form */}
           {isCreatingPlaylist && (
             <form onSubmit={handleCreatePlaylist} className="p-4 rounded-2xl bg-surface border border-border-subtle max-w-md space-y-3 shadow-xl">
@@ -494,7 +554,7 @@ function LibraryContent() {
                       e.stopPropagation();
                       handleDeletePlaylist(pl.id, pl.name);
                     }}
-                    className="absolute top-4 right-4 p-1.5 rounded-lg bg-canvas/70 backdrop-blur-md border border-border-subtle text-text-primary opacity-0 group-hover:opacity-100 hover:bg-red-600/80 transition-all"
+                    className="absolute top-4 right-4 p-1.5 rounded-lg bg-canvas/70 backdrop-blur-md border border-border-subtle text-text-primary opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 hover:bg-red-600/80 transition-all"
                     aria-label={`Delete playlist ${pl.name}`}
                   >
                     <Trash2 className="w-3.5 h-3.5" />

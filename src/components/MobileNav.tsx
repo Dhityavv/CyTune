@@ -1,26 +1,26 @@
-'use client';
+﻿'use client';
 
 import AppLink from '@/components/AppLink';
-import { usePathname, useSearchParams } from 'next/navigation';
+import { usePathname } from 'next/navigation';
 import { Compass, Search, Library, Sparkles, Radio } from 'lucide-react';
 import { usePlayerStore } from '@/store/usePlayerStore';
+import { useT } from '@/store/useLangStore';
 
 export default function MobileNav() {
   const pathname = usePathname();
-  const searchParams = useSearchParams();
-  const tab = searchParams.get('tab');
   const currentTrack = usePlayerStore((s) => s.currentTrack);
+  const t = useT();
 
   if (pathname === '/listening') {
     return null;
   }
 
   const navItems = [
-    { label: 'Explore', href: '/', icon: Compass },
-    { label: 'Search', href: '/search', icon: Search },
+    { label: t('main'), href: '/', icon: Compass },
+    { label: t('explore'), href: '/search', icon: Search },
     { label: 'Find Song', href: '/find-my-song', icon: Sparkles },
     { label: 'Room', href: '/room', icon: Radio },
-    { label: 'Library', href: '/library', icon: Library },
+    { label: t('library'), href: '/library', icon: Library },
   ];
 
   const isActiveItem = (href: string) => {
@@ -72,3 +72,4 @@ export default function MobileNav() {
     </nav>
   );
 }
+

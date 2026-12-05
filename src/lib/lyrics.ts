@@ -9,6 +9,8 @@ export function parseLyricsFile(yamlText: string): { lines: LyricsLine[]; hasWor
     let wordSyncFound = false;
     const lines: LyricsLine[] = [];
 
+    const INSTRUMENTAL_GAP_THRESHOLD = 2.0; // seconds
+
     for (let i = 0; i < doc.lines.length; i++) {
       const l = doc.lines[i];
       const text = (l.text || '').trim();
@@ -16,6 +18,19 @@ export function parseLyricsFile(yamlText: string): { lines: LyricsLine[]; hasWor
 
       const startSec = (l.start_ms || 0) / 1000;
       const endSec = l.end_ms ? l.end_ms / 1000 : undefined;
+
+      // Detect instrumental gap before this line
+      let gapBefore = 0;
+      let instrumentalBreak = false;
+      if (lines.length > 0) {
+        const prev = lines[lines.length - 1];
+        const prevEnd = prev.endTime ?? prev.time;
+        gapBefore = Math.max(0, startSec - prevEnd);
+        if (gapBefore >= INSTRUMENTAL_GAP_THRESHOLD) {
+          instrumentalBreak = true;
+          prev.instrumentalBreak = true;
+        }
+      }
 
       const words: LyricsWord[] = [];
       if (Array.isArray(l.words) && l.words.length > 0) {
@@ -42,6 +57,8 @@ export function parseLyricsFile(yamlText: string): { lines: LyricsLine[]; hasWor
         endTime: endSec,
         text,
         words: words.length > 0 ? words : undefined,
+        instrumentalBreak,
+        gapBefore,
       });
     }
 
@@ -81,6 +98,8 @@ export function parseLrc(lrcText: string): LyricsLine[] {
 
   tempEntries.sort((a, b) => a.time - b.time);
 
+  const INSTRUMENTAL_GAP_THRESHOLD = 2.0; // seconds
+
   const result: LyricsLine[] = [];
   for (let i = 0; i < tempEntries.length; i++) {
     const current = tempEntries[i];
@@ -95,10 +114,26 @@ export function parseLrc(lrcText: string): LyricsLine[] {
     const next = tempEntries[i + 1];
     const endTime = next ? next.time : undefined;
 
+    // Detect instrumental gap before this line
+    let gapBefore = 0;
+    let instrumentalBreak = false;
+    if (result.length > 0) {
+      const prev = result[result.length - 1];
+      const prevEnd = prev.endTime ?? prev.time;
+      gapBefore = Math.max(0, current.time - prevEnd);
+      if (gapBefore >= INSTRUMENTAL_GAP_THRESHOLD) {
+        instrumentalBreak = true;
+        // Mark previous line as ending an instrumental section
+        prev.instrumentalBreak = true;
+      }
+    }
+
     result.push({
       time: current.time,
       endTime,
       text: current.text,
+      instrumentalBreak,
+      gapBefore,
     });
   }
 

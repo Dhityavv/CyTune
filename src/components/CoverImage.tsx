@@ -135,6 +135,7 @@ export default function CoverImage({
           src={currentSrc}
           alt={alt || 'Album cover'}
           loading={priority ? 'eager' : 'lazy'}
+          fetchPriority={priority ? 'high' : 'auto'}
           decoding="async"
           referrerPolicy="no-referrer"
           crossOrigin="anonymous"

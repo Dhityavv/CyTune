@@ -1,8 +1,13 @@
-import gsap from 'gsap';
+﻿import gsap from 'gsap';
 
 export function isReducedMotion(): boolean {
   if (typeof window === 'undefined') return false;
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+function isFinePointer(): boolean {
+  if (typeof window === 'undefined') return false;
+  return window.matchMedia('(hover: hover) and (pointer: fine)').matches;
 }
 
 /**
@@ -36,7 +41,7 @@ export function animateStaggerIn(
  * Pulls the button subtly towards cursor coordinates
  */
 export function initMagneticEffect(element: HTMLElement, strength = 0.3) {
-  if (isReducedMotion()) return () => {};
+  if (isReducedMotion() || !isFinePointer()) return () => {};
 
   const onMouseMove = (e: MouseEvent) => {
     const rect = element.getBoundingClientRect();
@@ -46,9 +51,8 @@ export function initMagneticEffect(element: HTMLElement, strength = 0.3) {
     gsap.to(element, {
       x: x * strength,
       y: y * strength,
-      duration: 0.3,
+      duration: 0.4,
       ease: 'power2.out',
-      overwrite: 'auto',
     });
   };
 
@@ -56,9 +60,8 @@ export function initMagneticEffect(element: HTMLElement, strength = 0.3) {
     gsap.to(element, {
       x: 0,
       y: 0,
-      duration: 0.5,
-      ease: 'elastic.out(1, 0.4)',
-      overwrite: 'auto',
+      duration: 0.7,
+      ease: 'elastic.out(1, 0.3)',
     });
   };
 
@@ -68,39 +71,47 @@ export function initMagneticEffect(element: HTMLElement, strength = 0.3) {
   return () => {
     element.removeEventListener('mousemove', onMouseMove);
     element.removeEventListener('mouseleave', onMouseLeave);
+    gsap.killTweensOf(element);
   };
 }
 
 /**
- * 3. 3D Tilt Card hover effect (GSAP UI cards)
+ * 3. 3D Tilt effect for cards
+ * Dynamically rotates card based on mouse position over it
  */
 export function initTiltEffect(element: HTMLElement, maxTilt = 8) {
-  if (isReducedMotion()) return () => {};
+  if (isReducedMotion() || !isFinePointer()) return () => {};
+
+  // Set transform perspective context
+  element.style.transformStyle = 'preserve-3d';
+  element.style.willChange = 'transform';
 
   const onMouseMove = (e: MouseEvent) => {
     const rect = element.getBoundingClientRect();
-    const x = (e.clientX - rect.left) / rect.width - 0.5;
-    const y = (e.clientY - rect.top) / rect.height - 0.5;
+    // Calculate normalized position (-1 to 1)
+    const x = (e.clientX - rect.left) / rect.width;
+    const y = (e.clientY - rect.top) / rect.height;
+
+    // Calculate rotation
+    const tiltX = (y - 0.5) * maxTilt * -1; // invert Y for natural tilt
+    const tiltY = (x - 0.5) * maxTilt;
 
     gsap.to(element, {
-      rotateY: x * maxTilt,
-      rotateX: -y * maxTilt,
-      transformPerspective: 1000,
+      rotationX: tiltX,
+      rotationY: tiltY,
       scale: 1.02,
-      duration: 0.35,
-      ease: 'power1.out',
-      overwrite: 'auto',
+      duration: 0.4,
+      ease: 'power2.out',
     });
   };
 
   const onMouseLeave = () => {
     gsap.to(element, {
-      rotateY: 0,
-      rotateX: 0,
+      rotationX: 0,
+      rotationY: 0,
       scale: 1,
       duration: 0.6,
-      ease: 'power2.out',
-      overwrite: 'auto',
+      ease: 'power3.out',
     });
   };
 
@@ -110,15 +121,7 @@ export function initTiltEffect(element: HTMLElement, maxTilt = 8) {
   return () => {
     element.removeEventListener('mousemove', onMouseMove);
     element.removeEventListener('mouseleave', onMouseLeave);
+    gsap.killTweensOf(element);
+    element.style.willChange = '';
   };
-}
-
-/**
- * 4. Micro-interaction Button Elastic Bounce
- */
-export function animatePress(target: gsap.TweenTarget) {
-  if (isReducedMotion()) return;
-  gsap.timeline()
-    .to(target, { scale: 0.92, duration: 0.1, ease: 'power2.out' })
-    .to(target, { scale: 1, duration: 0.35, ease: 'back.out(2)' });
 }

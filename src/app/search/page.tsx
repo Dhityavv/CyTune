@@ -9,6 +9,7 @@ import CoverImage from '@/components/CoverImage';
 import { usePlayerStore } from '@/store/usePlayerStore';
 import TrackRow, { TrackTableHeader } from '@/components/TrackRow';
 import TrackCard from '@/components/TrackCard';
+import { useLangStore, useT } from '@/store/useLangStore';
 
 interface SearchArtist {
   id: string;
@@ -58,6 +59,8 @@ function SearchContent() {
   const [searchError, setSearchError] = useState('');
   const activeRequestRef = useRef<AbortController | null>(null);
   const playTrack = usePlayerStore((s) => s.playTrack);
+  const lang = useLangStore((s) => s.lang);
+  const t = useT();
 
   const performSearch = useCallback(async (searchQuery: string) => {
     const normalizedQuery = searchQuery.trim();
@@ -95,7 +98,8 @@ function SearchContent() {
     } catch (error) {
       if (error instanceof DOMException && error.name === 'AbortError') return;
       console.error('Search error:', error);
-      setSearchError('The catalog could not be reached. Check your connection and try again.');
+      const l = useLangStore.getState().lang;
+      setSearchError(l === 'id' ? 'Katalog tidak bisa dijangkau. Periksa koneksi lalu coba lagi.' : 'The catalog could not be reached. Check your connection and try again.');
     } finally {
       if (activeRequestRef.current === controller) {
         activeRequestRef.current = null;
@@ -106,8 +110,10 @@ function SearchContent() {
 
   useEffect(() => {
     setQuery(initialQuery);
-    performSearch(initialQuery);
+  }, [initialQuery]);
 
+  useEffect(() => {
+    performSearch(initialQuery);
     return () => activeRequestRef.current?.abort();
   }, [initialQuery, performSearch]);
 
@@ -133,12 +139,7 @@ function SearchContent() {
     e.preventDefault();
     const normalizedQuery = query.trim();
     if (!normalizedQuery) return;
-
-    if (normalizedQuery === initialQuery.trim()) {
-      performSearch(normalizedQuery);
-    } else {
-      router.replace(`/search?q=${encodeURIComponent(normalizedQuery)}`, { scroll: false });
-    }
+    router.replace(`/search?q=${encodeURIComponent(normalizedQuery)}`, { scroll: false });
   };
 
   const topResult = tracks[0];
@@ -146,21 +147,24 @@ function SearchContent() {
   const remainingResults = tracks.slice(5);
 
   return (
-    <div className="space-y-8 pb-24 max-w-7xl mx-auto">
-      {/* Search Input Bar (Smooth rounded focus ring without rectangular box) */}
-      <form onSubmit={handleSubmit} className="relative max-w-2xl">
-        <label htmlFor="orbit-search" className="block text-[10px] font-bold text-text-muted uppercase tracking-[0.16em] mb-2">
-          Search the catalog
-        </label>
-        <div
-          className={`relative flex items-center bg-surface border rounded-2xl transition-all shadow-lg overflow-hidden ${
-            loading
-              ? 'border-accent/40 ring-2 ring-accent/20'
-              : searchError
-              ? 'border-red-500/50 ring-2 ring-red-500/15'
-              : 'border-border-subtle hover:border-border-hover'
-          } focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/30`}
-        >
+    <div className="space-y-8 max-w-5xl mx-auto pb-24">
+      {/* 1. Header & Search Bar */}
+      <div className="space-y-4 pt-2">
+        <div>
+          <p className="text-[10px] uppercase tracking-[0.24em] font-semibold text-text-muted">
+            {t('explore')}
+          </p>
+          <h1 className="text-2xl sm:text-3xl md:text-4xl font-bold tracking-tight text-text-primary">
+            {t('findYourMusic')}
+          </h1>
+          <p className="text-[13px] sm:text-sm text-text-secondary">
+            {t('searchSubtitle')}
+          </p>
+        </div>
+
+        <form
+          onSubmit={handleSubmit}
+          className={`relative flex items-center bg-surface/90 border rounded-2xl transition-all duration-300 shadow-sm ${loading ? 'border-accent/40 ring-2 ring-accent/20' : searchError ? 'border-red-500/50 ring-2 ring-red-500/15' : 'border-border-subtle hover:border-border-hover'} focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/30`}>
           {loading ? (
             <Loader2 className="absolute left-4 w-[18px] h-[18px] text-accent animate-spin pointer-events-none" />
           ) : (
@@ -171,7 +175,7 @@ function SearchContent() {
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Songs, artists, or albums…"
+            placeholder={t('searchPlaceholder')}
             autoFocus
             autoComplete="off"
             className="w-full pl-11 pr-11 py-4 bg-transparent text-text-primary placeholder-text-muted text-[15px] outline-none focus:outline-none border-none ring-0 focus:ring-0 rounded-2xl"
@@ -188,14 +192,14 @@ function SearchContent() {
                 setHasSearched(false);
                 router.replace('/search', { scroll: false });
               }}
-              aria-label="Clear search"
+              aria-label={lang==='id' ? 'Hapus pencarian' : 'Clear search'}
               className="absolute right-3 p-1.5 rounded-lg text-text-muted hover:text-text-primary hover:bg-surface-hover transition-colors outline-none focus:outline-none"
             >
               <X className="w-3.5 h-3.5" />
             </button>
           )}
-        </div>
-      </form>
+        </form>
+      </div>
 
       {/* Initial Music Discovery View (When not searching) */}
       {!hasSearched && !loading && (
@@ -203,7 +207,7 @@ function SearchContent() {
           {/* Trending Search Chips */}
           <div className="space-y-2.5">
             <span className="text-[11px] font-bold text-text-muted uppercase tracking-wider block">
-              Trending Searches
+              {t('trendingSearches')}
             </span>
             <div className="flex flex-wrap gap-2">
               {TRENDING_SEARCHES.map((tag) => (
@@ -224,7 +228,7 @@ function SearchContent() {
           {/* Browse All Genres & Moods */}
           <div className="space-y-3.5">
             <h2 className="text-base sm:text-lg font-bold text-text-primary tracking-tight">
-              Browse All Categories
+              {t('browseCategories')}
             </h2>
 
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
@@ -249,7 +253,7 @@ function SearchContent() {
                     {cat.name}
                   </span>
                   <span className="relative text-[10px] text-text-secondary font-mono uppercase tracking-wider flex items-center gap-1">
-                    Explore
+                    {t('explore')}
                     <span className="inline-block transition-transform duration-200 group-hover:translate-x-0.5">→</span>
                   </span>
                 </button>
@@ -263,20 +267,20 @@ function SearchContent() {
       {loading && (
         <div className="flex flex-col items-center justify-center py-20 text-text-secondary gap-3">
           <Loader2 className="w-6 h-6 animate-spin text-accent" />
-          <p className="text-xs font-medium">Searching catalog...</p>
+          <p className="text-xs font-medium">{lang==='id' ? 'Mencari katalog...' : 'Searching catalog...'}</p>
         </div>
       )}
 
       {searchError && !loading && (
         <div role="alert" className="rounded-2xl border border-red-500/30 bg-red-950/40 p-5 text-center space-y-3">
-          <p className="text-sm font-semibold text-red-300">Search is temporarily unavailable</p>
+          <p className="text-sm font-semibold text-red-300">{lang==='id' ? 'Pencarian sementara tidak tersedia' : 'Search is temporarily unavailable'}</p>
           <p className="text-xs text-text-secondary">{searchError}</p>
           <button
             type="button"
             onClick={() => performSearch(query)}
             className="px-4 py-2.5 rounded-xl bg-surface hover:bg-surface-hover border border-border-subtle text-xs font-semibold text-text-primary transition-colors"
           >
-            Try again
+            {lang==='id' ? 'Coba lagi' : 'Try again'}
           </button>
         </div>
       )}
@@ -286,9 +290,9 @@ function SearchContent() {
         <div className="space-y-8 animate-fade-up">
           <div className="flex items-center justify-between pb-3 border-b border-border-subtle">
             <h2 className="text-lg font-bold text-text-primary tracking-tight">
-              Results for <span className="text-accent">&quot;{query}&quot;</span>
+              {t('resultsFor')} <span className="text-accent">&quot;{query}&quot;</span>
             </h2>
-            <span className="text-xs text-text-muted font-mono">{tracks.length} tracks</span>
+            <span className="text-xs text-text-muted font-mono">{tracks.length} {t('tracks')}</span>
           </div>
 
           {/* DEDICATED ARTIST GUI CARD (When artist is found) */}
@@ -318,7 +322,7 @@ function SearchContent() {
                     <div className="flex items-center gap-2 mb-1.5 flex-wrap">
                       <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-accent/15 text-accent border border-accent/25 flex items-center gap-1">
                         <Sparkles className="w-2.5 h-2.5" />
-                        Artist
+                        {t('artist')}
                       </span>
                       {artist.subscribers && (
                         <span className="text-[11px] text-text-muted font-mono">{artist.subscribers}</span>
@@ -328,7 +332,7 @@ function SearchContent() {
                       {artist.name}
                     </h3>
                     <p className="text-xs text-text-secondary mt-0.5 line-clamp-1">
-                      {artist.subtitle || 'Verified Music Artist'}
+                      {artist.subtitle || t('verifiedArtist')}
                     </p>
                   </div>
                 </div>
@@ -342,14 +346,14 @@ function SearchContent() {
                       className="flex-1 sm:flex-initial px-4 py-2.5 rounded-xl bg-accent hover:bg-accent-hover text-[#101114] text-xs font-bold flex items-center justify-center gap-2 shadow-md shadow-[#C9A94D]/25 active:scale-95 transition-all"
                     >
                       <Play className="w-3.5 h-3.5 fill-current" />
-                      Play Top Song
+                      {t('playTopSong')}
                     </button>
                   )}
                   <AppLink
                     href={`/artist?id=${encodeURIComponent(artist.id)}`}
                     className="flex-1 sm:flex-initial px-4 py-2.5 rounded-xl bg-surface hover:bg-surface-hover border border-border-subtle hover:border-accent/50 text-text-primary text-xs font-semibold flex items-center justify-center gap-2 transition-all group/btn"
                   >
-                    <span>View Artist</span>
+                    <span>{t('viewArtist')}</span>
                     <ChevronRight className="w-3.5 h-3.5 text-accent group-hover/btn:translate-x-0.5 transition-transform" />
                   </AppLink>
                 </div>
@@ -362,9 +366,9 @@ function SearchContent() {
               <div className="w-14 h-14 mx-auto rounded-2xl bg-surface border border-border-subtle flex items-center justify-center">
                 <Disc className="w-6 h-6 text-text-muted" />
               </div>
-              <p className="text-sm font-semibold text-text-primary">No matching songs found</p>
+              <p className="text-sm font-semibold text-text-primary">{t('noSongs')}</p>
               <p className="text-xs text-text-secondary">
-                Try different keywords or check the artist spelling.
+                {t('noSongsSub')}
               </p>
             </div>
           ) : (
@@ -375,7 +379,7 @@ function SearchContent() {
                 {topResult && (
                   <div className="lg:col-span-5 space-y-2">
                     <span className="text-[11px] font-bold text-text-muted uppercase tracking-wider block">
-                      Top Result
+                      {t('topResult')}
                     </span>
                     <div
                       onClick={() => playTrack(topResult)}
@@ -392,7 +396,7 @@ function SearchContent() {
 
                       <div className="min-w-0 pr-14">
                         <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-accent/15 text-accent inline-block mb-1.5">
-                          Song
+                          {t('song')}
                         </span>
                         <h3 className="text-lg font-bold text-text-primary truncate group-hover:text-accent transition-colors">
                           {topResult.title}
@@ -425,7 +429,7 @@ function SearchContent() {
                 {/* Next Matching Songs (7 Cols) */}
                 <div className="lg:col-span-7 space-y-2">
                   <span className="text-[11px] font-bold text-text-muted uppercase tracking-wider block">
-                    Songs
+                    {t('songs')}
                   </span>
                   <div className="bg-surface/40 p-2.5 rounded-2xl border border-border-subtle shadow-sm">
                     <TrackTableHeader />
@@ -447,7 +451,7 @@ function SearchContent() {
               {remainingResults.length > 0 && (
                 <div className="space-y-3 pt-4 border-t border-border-subtle">
                   <span className="text-[11px] font-bold text-text-muted uppercase tracking-wider block">
-                    More Related Tracks
+                    {t('moreTracks')}
                   </span>
                   <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
                     {remainingResults.map((track) => (
@@ -466,8 +470,14 @@ function SearchContent() {
 
 export default function SearchPage() {
   return (
-    <Suspense fallback={<div className="p-8 text-text-secondary text-xs">Loading search...</div>}>
+    <Suspense fallback={<div className="p-8 text-text-secondary text-xs">{/* loading */}Loading...</div>}>
       <SearchContent />
     </Suspense>
   );
 }
+
+
+
+
+
+
