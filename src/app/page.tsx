@@ -98,10 +98,7 @@ function Rail({ children }: { children: React.ReactNode }) {
 
     const handleWheel = (event: WheelEvent) => {
       if (!event.shiftKey) {
-        if (Math.abs(event.deltaX) > Math.abs(event.deltaY)) {
-          event.preventDefault();
-          event.stopPropagation();
-        }
+        if (event.deltaX !== 0) event.preventDefault();
         return;
       }
 
@@ -113,8 +110,8 @@ function Rail({ children }: { children: React.ReactNode }) {
       rail.scrollLeft = Math.max(0, Math.min(maxScrollLeft, rail.scrollLeft + delta));
     };
 
-    rail.addEventListener('wheel', handleWheel, { passive: false });
-    return () => rail.removeEventListener('wheel', handleWheel);
+    rail.addEventListener('wheel', handleWheel, { passive: false, capture: true });
+    return () => rail.removeEventListener('wheel', handleWheel, true);
   }, []);
 
   const handlePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
