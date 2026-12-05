@@ -79,6 +79,15 @@ body {
   color-scheme: dark light;
 }
 
+.home-feed-section {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 24rem;
+}
+
+.home-feed-tall-section {
+  contain-intrinsic-size: auto 42rem;
+}
+
 h1, h2, h3, h4, h5, h6 {
   text-wrap: pretty;
 }

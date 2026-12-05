@@ -586,7 +586,12 @@ export default function ListeningPage() {
         {/* ========================================================= */}
         {/* LEFT COLUMN: SCROLLABLE INDEPENDENTLY (Cards, Queue, Comments) */}
         {/* ========================================================= */}
-        <div className="w-full lg:w-[360px] xl:w-[390px] shrink-0 flex flex-col gap-4 h-full min-h-0 overflow-y-auto custom-scrollbar pr-1.5 pb-8">
+        <div
+          data-lenis-prevent
+          tabIndex={0}
+          aria-label="Now playing, queue, and comments"
+          className="w-full lg:w-[360px] xl:w-[390px] shrink-0 flex flex-col gap-4 h-full min-h-0 overflow-y-auto overscroll-contain custom-scrollbar pr-1.5 pb-8"
+        >
           {/* 1. Artwork Card (Clean 1:1 Aspect Ratio matching other cards' width) */}
           <div className="relative aspect-square w-full shrink-0 rounded-3xl overflow-hidden border border-white/12 bg-white/[0.03] backdrop-blur-2xl shadow-[0_8px_30px_rgba(0,0,0,0.15)] ring-1 ring-white/10 group transition-transform duration-500 hover:scale-[1.01]">
             {/* Background Ambient Glow */}
@@ -828,7 +833,7 @@ export default function ListeningPage() {
             </div>
 
             {/* Upcoming Track List */}
-            <div className="space-y-2 max-h-56 overflow-y-auto custom-scrollbar pr-0.5">
+            <div data-lenis-prevent className="space-y-2 max-h-56 overflow-y-auto overscroll-contain custom-scrollbar pr-0.5">
               {upcomingQueue.length > 0 ? (
                 upcomingQueue.map((track, idx) => {
                   const absoluteQueueIdx = queueIndex + 1 + idx;
@@ -969,7 +974,7 @@ export default function ListeningPage() {
             )}
 
             {/* Comments List */}
-            <div className="space-y-3 max-h-64 overflow-y-auto custom-scrollbar pr-0.5">
+            <div data-lenis-prevent className="space-y-3 max-h-64 overflow-y-auto overscroll-contain custom-scrollbar pr-0.5">
               {comments && comments.length > 0 ? (
                 comments.map((comment) => {
                   const isAuthor = Boolean(

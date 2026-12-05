@@ -3,7 +3,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import AppLink from '@/components/AppLink';
-import { Search, Moon, Sun, User, LogOut, Palette, Settings, Gamepad2, Info, Crown, Languages } from 'lucide-react';
+import { Search, Moon, Sun, User, LogOut, Palette, Settings, Gamepad2, Info, Crown, Languages, Coins } from 'lucide-react';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useAuthModalStore } from '@/store/useAuthModalStore';
 import { useLangStore, useT } from '@/store/useLangStore';
@@ -13,6 +13,8 @@ export default function TopNav() {
   const [searchQuery, setSearchQuery] = useState('');
   const [theme, setTheme] = useState<'dark' | 'light'>('dark');
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
+  const profileMenuRef = useRef<HTMLDivElement>(null);
+  const profileButtonRef = useRef<HTMLButtonElement>(null);
 
   const { user, signOut, initAuth } = useAuthStore();
   const { lang, toggleLang } = useLangStore();
@@ -31,6 +33,29 @@ export default function TopNav() {
       document.documentElement.classList.toggle('light', saved === 'light');
     }
   }, []);
+
+  useEffect(() => {
+    if (!isProfileMenuOpen) return;
+
+    const handlePointerDown = (event: PointerEvent) => {
+      if (event.target instanceof Node && !profileMenuRef.current?.contains(event.target)) {
+        setIsProfileMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setIsProfileMenuOpen(false);
+        profileButtonRef.current?.focus();
+      }
+    };
+
+    document.addEventListener('pointerdown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isProfileMenuOpen]);
 
   const toggleTheme = () => {
     const next = theme === 'dark' ? 'light' : 'dark';
@@ -114,18 +139,20 @@ export default function TopNav() {
             className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-accent/15 hover:bg-accent/25 border border-accent/30 text-accent text-xs font-mono font-bold transition-all shadow-sm"
             aria-label="Orbit Coins"
           >
-            <span className="text-xs">ðŸª™</span>
+            <Coins className="w-3.5 h-3.5" aria-hidden="true" />
             <span>{(user.coins ?? 500).toLocaleString()}</span>
           </AppLink>
         )}
 
         {/* User Account / Profile Menu */}
         {user ? (
-          <div className="relative">
+          <div className="relative" ref={profileMenuRef}>
             <button
+              ref={profileButtonRef}
               type="button"
-              popoverTarget="profile-popover"
-              aria-haspopup="menu"
+              onClick={() => setIsProfileMenuOpen((open) => !open)}
+              aria-controls="profile-menu"
+              aria-haspopup="true"
               aria-expanded={isProfileMenuOpen}
               className="min-h-10 flex items-center gap-2 pl-2 pr-2 sm:pr-3 py-1.5 rounded-full bg-surface hover:bg-surface-hover border border-border-subtle text-xs font-semibold text-text-primary transition-all active:scale-95 cursor-pointer"
             >
@@ -140,13 +167,12 @@ export default function TopNav() {
               {user.isPremium && <Crown className="w-3 h-3 text-accent shrink-0" />}
             </button>
 
-            {/* Popover API â€” native light-dismiss, top-layer, Escape handling */}
-            <div
-              id="profile-popover"
-              popover="auto"
-              onToggle={(e) => setIsProfileMenuOpen((e.currentTarget as any).open)}
-              className="absolute right-0 mt-2 w-56 rounded-2xl bg-sidebar border border-border-subtle shadow-2xl py-2 z-50 text-xs text-text-primary"
-            >
+            {isProfileMenuOpen && (
+              <div
+                id="profile-menu"
+                aria-label="Profile menu"
+                className="absolute right-0 top-full mt-2 w-56 rounded-2xl bg-sidebar border border-border-subtle shadow-2xl py-2 z-50 text-xs text-text-primary"
+              >
               {/* User info banner */}
               <div className="px-4 py-2.5 border-b border-border-subtle">
                 <div className="flex items-center gap-1.5">
@@ -157,8 +183,9 @@ export default function TopNav() {
                   {user.email || `@${user.username}`}
                 </p>
                 <div className="flex items-center gap-2 mt-1.5">
-                  <span className="px-2 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider bg-accent/15 text-accent font-mono">
-                    ðŸª™ {(user.coins ?? 500).toLocaleString()} Coins
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider bg-accent/15 text-accent font-mono">
+                    <Coins className="w-3 h-3" aria-hidden="true" />
+                    {(user.coins ?? 500).toLocaleString()} Coins
                   </span>
                   {user.isPremium && (
                     <span className="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider bg-accent text-[#101114]">
@@ -172,7 +199,7 @@ export default function TopNav() {
               <div className="py-1">
                 <AppLink
                   href="/profile"
-                  onClick={() => document.getElementById('profile-popover')?.hidePopover()}
+                  onClick={() => setIsProfileMenuOpen(false)}
                   className="w-full px-4 py-2 hover:bg-surface flex items-center gap-2.5 text-text-primary hover:text-accent transition-colors"
                 >
                   <User className="w-4 h-4 text-accent" />
@@ -181,7 +208,7 @@ export default function TopNav() {
 
                 <AppLink
                   href="/profile/edit"
-                  onClick={() => document.getElementById('profile-popover')?.hidePopover()}
+                  onClick={() => setIsProfileMenuOpen(false)}
                   className="w-full px-4 py-2 hover:bg-surface flex items-center gap-2.5 text-text-primary hover:text-accent transition-colors"
                 >
                   <Settings className="w-4 h-4 text-text-muted" />
@@ -190,7 +217,7 @@ export default function TopNav() {
 
                 <AppLink
                   href="/store"
-                  onClick={() => document.getElementById('profile-popover')?.hidePopover()}
+                  onClick={() => setIsProfileMenuOpen(false)}
                   className="w-full px-4 py-2 hover:bg-surface flex items-center gap-2.5 text-text-primary hover:text-accent transition-colors"
                 >
                   <Palette className="w-4 h-4 text-text-muted" />
@@ -199,7 +226,7 @@ export default function TopNav() {
 
                 <AppLink
                   href="/games"
-                  onClick={() => document.getElementById('profile-popover')?.hidePopover()}
+                  onClick={() => setIsProfileMenuOpen(false)}
                   className="w-full px-4 py-2 hover:bg-surface flex items-center gap-2.5 text-text-primary hover:text-accent transition-colors"
                 >
                   <Gamepad2 className="w-4 h-4 text-text-muted" />
@@ -208,7 +235,7 @@ export default function TopNav() {
 
                 <AppLink
                   href="/info"
-                  onClick={() => document.getElementById('profile-popover')?.hidePopover()}
+                  onClick={() => setIsProfileMenuOpen(false)}
                   className="w-full px-4 py-2 hover:bg-surface flex items-center gap-2.5 text-text-primary hover:text-accent transition-colors"
                 >
                   <Info className="w-4 h-4 text-text-muted" />
@@ -221,7 +248,7 @@ export default function TopNav() {
                 <button
                   type="button"
                   onClick={() => {
-                    document.getElementById('profile-popover')?.hidePopover();
+                    setIsProfileMenuOpen(false);
                     signOut();
                   }}
                   className="w-full px-4 py-2 text-left hover:bg-surface flex items-center gap-2.5 text-red-400 hover:text-red-300 transition-colors"
@@ -230,7 +257,8 @@ export default function TopNav() {
                   <span>{t('signOut')}</span>
                 </button>
               </div>
-            </div>
+              </div>
+            )}
           </div>
         ) : (
           <button

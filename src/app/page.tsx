@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Play, ChevronRight, Disc3, Film, ListMusic, Clock3 } from 'lucide-react';
 import { Track } from '@/types/music';
@@ -41,6 +41,7 @@ const empty: HomePayload = {
   musicVideos: [],
 };
 
+const emptyTrackList: Track[] = [];
 const emptySubscribe = () => () => {};
 function getGreeting(lang: 'en' | 'id') {
   const h = new Date().getHours();
@@ -81,9 +82,34 @@ function SectionHead({ title, subtitle, action }: { title: string; subtitle?: st
 }
 
 function Rail({ children }: { children: React.ReactNode }) {
+  const railRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const rail = railRef.current;
+    if (!rail) return;
+
+    const handleWheel = (event: WheelEvent) => {
+      if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+      const maxScrollLeft = rail.scrollWidth - rail.clientWidth;
+      if (maxScrollLeft <= 0) return;
+      if ((event.deltaY < 0 && rail.scrollLeft <= 0) || (event.deltaY > 0 && rail.scrollLeft >= maxScrollLeft)) return;
+      event.preventDefault();
+      rail.scrollLeft = Math.max(0, Math.min(maxScrollLeft, rail.scrollLeft + event.deltaY));
+    };
+
+    rail.addEventListener('wheel', handleWheel, { passive: false });
+    return () => rail.removeEventListener('wheel', handleWheel);
+  }, []);
+
   return (
     <div className="relative">
-      <div className="flex gap-3 overflow-x-auto overscroll-x-contain pb-2 -mx-1 px-1 snap-x snap-mandatory scrollbar-none" data-lenis-prevent>{children}</div>
+      <div
+        ref={railRef}
+        className="flex gap-3 overflow-x-auto overscroll-x-contain pb-2 -mx-1 px-1 snap-x snap-mandatory scrollbar-none"
+        data-lenis-prevent-horizontal
+      >
+        {children}
+      </div>
       <div className="pointer-events-none absolute right-0 top-0 bottom-2 w-10 bg-gradient-to-l from-canvas to-transparent" />
     </div>
   );
@@ -110,7 +136,8 @@ export default function Home() {
       seen.add(h.trackId);
       return true;
     }).slice(0, 10).map((h) => h.track);
-  }, [], []);
+  }, [], emptyTrackList);
+  const recentQueue = useMemo(() => (recentHistory ?? emptyTrackList).slice(0, 10), [recentHistory]);
 
   useEffect(() => {
     let cancelled = false;
@@ -226,9 +253,14 @@ export default function Home() {
               <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-text-muted">{t('recentlyPlayed')}</span>
               <AppLink href="/library?tab=history" className="text-[11px] font-semibold text-accent hover:text-accent-hover inline-flex items-center gap-1">{t('seeAll')} <ChevronRight className="w-3 h-3" /></AppLink>
             </div>
-            <div className="space-y-1.5 max-h-[340px] overflow-y-auto overscroll-contain pr-1" data-lenis-prevent>
-              {(recentHistory || []).slice(0, 10).map((tr, i) => (
-                <button key={`rp-${tr.id}-${i}`} type="button" onClick={() => playTrack(tr, (recentHistory || []) as Track[])}
+            <div
+              className="space-y-1.5 max-h-[340px] overflow-y-auto overscroll-contain pr-1"
+              data-lenis-prevent
+              tabIndex={0}
+              aria-label={lang === 'id' ? 'Daftar lagu yang baru diputar' : 'Recently played songs'}
+            >
+              {recentQueue.map((tr, i) => (
+                <button key={`rp-${tr.id}-${i}`} type="button" onClick={() => playTrack(tr, recentQueue)}
                   className="w-full flex items-center gap-3 p-2 rounded-xl text-left transition-colors border border-transparent hover:bg-surface-hover/70 hover:border-border-subtle">
                   <div className="w-10 h-10 rounded-lg overflow-hidden bg-sidebar shrink-0">
                     <CoverImage src={tr.thumbnail} alt={tr.title} size="sm" className="w-full h-full object-cover" />
@@ -249,19 +281,19 @@ export default function Home() {
       </section>
 
       {recentHistory && recentHistory.length > 0 && (
-        <section className="space-y-3.5">
+        <section className="home-feed-section space-y-3.5">
           <SectionHead title={t('recentlyPlayed')} subtitle={t('recentlyPlayedSub')} action={<AppLink href="/library?tab=history" className="text-xs font-semibold text-accent hover:text-accent-hover inline-flex items-center gap-1">{t('seeAll')} <ChevronRight className="w-3.5 h-3.5" /></AppLink>} />
           <Rail>
-            {recentHistory.slice(0, 10).map((track, idx) => (
+            {recentQueue.map((track, idx) => (
               <div key={`recent-${track.id}-${idx}`} className="w-[168px] sm:w-[184px] shrink-0 snap-start">
-                <TrackCard track={track} queueContext={recentHistory.slice(0, 10)} />
+                <TrackCard track={track} queueContext={recentQueue} />
               </div>
             ))}
           </Rail>
         </section>
       )}
 
-      <section className="space-y-3.5">
+      <section className="home-feed-section space-y-3.5">
         <SectionHead title={t('hits2026')} subtitle={t('hits2026Sub')} />
         <Rail>
           {(loading ? Array.from({ length: 8 }) : data.hits2026).map((track: any, idx: number) => (
@@ -272,7 +304,7 @@ export default function Home() {
         </Rail>
       </section>
 
-      <section className="space-y-3.5">
+      <section className="home-feed-section space-y-3.5">
         <SectionHead title={t('albumsForYou')} subtitle={t('albumsForYouSub')} />
         <Rail>
           {(loading ? Array.from({ length: 6 }) : data.albumsForYou).map((album: any, idx: number) => (
@@ -290,7 +322,7 @@ export default function Home() {
         </Rail>
       </section>
 
-      <section className="space-y-3.5">
+      <section className="home-feed-section space-y-3.5">
         <SectionHead title={t('communityPlaylists')} subtitle={t('communityPlaylistsSub')} />
         <Rail>
           {(loading ? Array.from({ length: 6 }) : data.communityPlaylists).map((pl: any, idx: number) => (
@@ -312,7 +344,7 @@ export default function Home() {
         </Rail>
       </section>
 
-      <section className="space-y-3.5">
+      <section className="home-feed-section space-y-3.5">
         <SectionHead title={t('forgottenFavorites')} subtitle={t('forgottenFavoritesSub')} />
         <Rail>
           {(loading ? Array.from({ length: 8 }) : data.forgottenFavorites).map((track: any, idx: number) => (
@@ -324,7 +356,7 @@ export default function Home() {
       </section>
 
       {similarArtist && similar.length > 0 && (
-        <section className="space-y-3.5">
+        <section className="home-feed-section space-y-3.5">
           <SectionHead
             title={`${t('similarTo')} ${similarArtist}`}
             subtitle={t('similarSub')}
@@ -340,7 +372,7 @@ export default function Home() {
         </section>
       )}
 
-      <section className="space-y-3.5">
+      <section className="home-feed-section home-feed-tall-section space-y-3.5">
         <SectionHead title={t('musicVideos')} subtitle={t('musicVideosSub')} />
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
           {(loading ? Array.from({ length: 6 }) : data.musicVideos.slice(0, 6)).map((v: any, idx: number) => {
@@ -371,7 +403,7 @@ export default function Home() {
         </div>
       </section>
 
-      <section className="space-y-3.5">
+      <section className="home-feed-section space-y-3.5">
         <SectionHead title={t('mixes')} subtitle={t('mixesSub')} />
         <Rail>
           {(loading ? Array.from({ length: 8 }) : data.mixes).map((track: any, idx: number) => (
@@ -382,7 +414,7 @@ export default function Home() {
         </Rail>
       </section>
 
-      <section className="space-y-3.5">
+      <section className="home-feed-section space-y-3.5">
         <SectionHead title={t('newReleases')} subtitle={t('newReleasesSub')} />
         <Rail>
           {(loading ? Array.from({ length: 8 }) : data.newReleases).map((track: any, idx: number) => (
@@ -393,7 +425,7 @@ export default function Home() {
         </Rail>
       </section>
 
-      <section className="space-y-3.5">
+      <section className="home-feed-section space-y-3.5">
         <SectionHead title={t('compilations')} subtitle={t('compilationsSub')} />
         <Rail>
           {(loading ? Array.from({ length: 6 }) : data.compilations).map((pl: any, idx: number) => (

@@ -84,9 +84,9 @@ export function initTiltEffect(element: HTMLElement, maxTilt = 8) {
 
   // Set transform perspective context
   element.style.transformStyle = 'preserve-3d';
-  element.style.willChange = 'transform';
 
   const onMouseMove = (e: MouseEvent) => {
+    element.style.willChange = 'transform';
     const rect = element.getBoundingClientRect();
     // Calculate normalized position (-1 to 1)
     const x = (e.clientX - rect.left) / rect.width;
@@ -112,6 +112,9 @@ export function initTiltEffect(element: HTMLElement, maxTilt = 8) {
       scale: 1,
       duration: 0.6,
       ease: 'power3.out',
+      onComplete: () => {
+        element.style.willChange = '';
+      },
     });
   };
 

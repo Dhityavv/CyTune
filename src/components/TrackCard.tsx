@@ -1,9 +1,10 @@
 'use client';
 
-import { useRef, useEffect } from 'react';
+import { memo, useRef, useEffect } from 'react';
 import { Play, Pause, Heart, Plus } from 'lucide-react';
 import { Track } from '@/types/music';
 import { usePlayerStore } from '@/store/usePlayerStore';
+import { useShallow } from 'zustand/react/shallow';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '@/lib/db';
 import CoverImage from '@/components/CoverImage';
@@ -16,14 +17,17 @@ interface TrackCardProps {
   queueContext?: Track[];
 }
 
-export default function TrackCard({ track, queueContext }: TrackCardProps) {
+export default memo(function TrackCard({ track, queueContext }: TrackCardProps) {
   const cardRef = useRef<HTMLElement>(null);
-  const currentTrack = usePlayerStore((s) => s.currentTrack);
-  const isPlaying = usePlayerStore((s) => s.isPlaying);
+  const { isCurrent, isPlaying } = usePlayerStore(
+    useShallow((s) => ({
+      isCurrent: s.currentTrack?.id === track.id,
+      isPlaying: s.currentTrack?.id === track.id && s.isPlaying,
+    }))
+  );
   const playTrack = usePlayerStore((s) => s.playTrack);
   const togglePlay = usePlayerStore((s) => s.togglePlay);
 
-  const isCurrent = currentTrack?.id === track.id;
   const isLiked = useLiveQuery(async () => !!(await db.likedTracks.get(track.id)), [track.id], false);
   const router = useRouter();
 
@@ -55,7 +59,7 @@ export default function TrackCard({ track, queueContext }: TrackCardProps) {
   return (
     <article
       ref={cardRef}
-      className={`group relative p-2.5 rounded-2xl bg-surface/80 hover:bg-surface-hover border border-border-subtle hover:border-accent/40 hover:shadow-2xl hover:shadow-black/60 transition-all duration-300 flex flex-col select-none will-change-transform ${
+      className={`group relative p-2.5 rounded-2xl bg-surface/80 hover:bg-surface-hover border border-border-subtle hover:border-accent/40 hover:shadow-2xl hover:shadow-black/60 transition-all duration-300 flex flex-col select-none ${
         isCurrent ? 'bg-surface-hover border-accent/60 shadow-lg shadow-black/40 ring-1 ring-accent/30' : ''
       }`}
     >
@@ -138,4 +142,4 @@ export default function TrackCard({ track, queueContext }: TrackCardProps) {
       </div>
     </article>
   );
-}
+});
