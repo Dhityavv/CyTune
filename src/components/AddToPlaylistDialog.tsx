@@ -105,10 +105,11 @@ function DialogBody({ track, close }: { track: Track; close: () => void }) {
     <dialog
       ref={dialogRef}
       onClose={close}
-      className="w-full sm:max-w-md max-h-[90vh] sm:max-h-[85vh] flex flex-col rounded-t-3xl sm:rounded-2xl bg-sidebar border sm:border border-border-subtle shadow-2xl overflow-hidden border-transparent"
+      data-lenis-prevent
+      aria-labelledby="add-to-playlist-title"
+      className="fixed left-1/2 top-1/2 m-0 w-[calc(100%-2rem)] sm:max-w-md max-h-[90vh] sm:max-h-[85vh] -translate-x-1/2 -translate-y-1/2 flex flex-col rounded-2xl bg-sidebar border border-border-subtle shadow-2xl overflow-hidden border-transparent"
     >
       {/* ::backdrop styled in globals.css */}
-      <div className="sm:hidden w-12 h-1 bg-border-subtle rounded-full mx-auto my-2 shrink-0" />
       <div className="flex items-center justify-between px-5 pt-3 sm:pt-4 pb-3 border-b border-border-subtle">
         <h2 id="add-to-playlist-title" className="text-sm font-bold text-text-primary tracking-tight">
           Add to Playlist

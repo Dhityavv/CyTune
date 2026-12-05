@@ -8,6 +8,7 @@ import { Track } from '@/types/music';
 import { usePlayerStore } from '@/store/usePlayerStore';
 import TrackRow, { TrackTableHeader } from '@/components/TrackRow';
 import CoverImage from '@/components/CoverImage';
+import SaveAlbumButton from '@/components/SaveAlbumButton';
 
 interface AlbumInfo {
   id: string;
@@ -137,7 +138,7 @@ function AlbumContent() {
             {album.year ? ` · ${album.year}` : ''} · {tracks.length} {tracks.length === 1 ? 'track' : 'tracks'}
           </p>
 
-          <div className="flex items-center gap-2.5 pt-2">
+          <div className="flex flex-wrap items-center gap-2.5 pt-2">
             <button
               type="button"
               onClick={() => playAll(false)}
@@ -156,6 +157,7 @@ function AlbumContent() {
               <Shuffle className="w-3.5 h-3.5 text-accent" />
               <span>Shuffle</span>
             </button>
+            <SaveAlbumButton album={album} variant="button" />
           </div>
         </div>
       </div>

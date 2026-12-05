@@ -59,7 +59,7 @@ export default memo(function TrackCard({ track, queueContext }: TrackCardProps) 
   return (
     <article
       ref={cardRef}
-      className={`group relative p-2.5 rounded-2xl bg-surface/80 hover:bg-surface-hover border border-border-subtle hover:border-accent/40 hover:shadow-2xl hover:shadow-black/60 transition-all duration-300 flex flex-col select-none ${
+      className={`group relative h-full p-2.5 rounded-2xl bg-surface/80 hover:bg-surface-hover border border-border-subtle hover:border-accent/40 hover:shadow-2xl hover:shadow-black/60 transition-all duration-300 flex flex-col select-none ${
         isCurrent ? 'bg-surface-hover border-accent/60 shadow-lg shadow-black/40 ring-1 ring-accent/30' : ''
       }`}
     >
@@ -68,7 +68,7 @@ export default memo(function TrackCard({ track, queueContext }: TrackCardProps) 
         onClick={play}
         aria-label={`${isCurrent && isPlaying ? 'Pause' : 'Play'} ${track.title} by ${track.artist}`}
         aria-pressed={isCurrent && isPlaying}
-        className="w-full text-left rounded-xl cursor-pointer"
+        className="w-full text-left rounded-xl cursor-pointer flex flex-col"
       >
         <div className="relative aspect-square w-full rounded-xl overflow-hidden bg-sidebar shadow-sm">
           <CoverImage
@@ -96,14 +96,14 @@ export default memo(function TrackCard({ track, queueContext }: TrackCardProps) 
           </span>
         </div>
 
-        <div className="pt-2 px-0.5">
-          <h4 className="font-semibold text-xs text-text-primary truncate group-hover:text-accent transition-colors">
+        <div className="pt-2 px-0.5 min-h-[2.5rem]">
+          <h4 className="font-semibold text-xs leading-4 text-text-primary line-clamp-2 group-hover:text-accent transition-colors">
             {track.title}
           </h4>
         </div>
       </button>
 
-      <div className="px-0.5 min-h-6 flex items-center">
+      <div className="px-0.5 h-6 flex items-center">
         {track.artistId ? (
           <button
             type="button"

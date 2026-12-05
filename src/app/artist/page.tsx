@@ -7,6 +7,8 @@ import { ArrowLeft, Users, Music, Disc3, Play } from 'lucide-react';
 import CoverImage from '@/components/CoverImage';
 import TrackCard from '@/components/TrackCard';
 import { usePlayerStore } from '@/store/usePlayerStore';
+import FollowArtistButton from '@/components/FollowArtistButton';
+import SaveAlbumButton from '@/components/SaveAlbumButton';
 
 interface ArtistHeader {
   title: string;
@@ -145,8 +147,8 @@ function ArtistContent() {
                   {header.description}
                 </p>
               )}
-              {sections.find((s) => s.type === 'songs')?.items?.length ? (
-                <div className="pt-1">
+              <div className="flex items-center gap-2 pt-1 justify-center sm:justify-start">
+                {sections.find((s) => s.type === 'songs')?.items?.length ? (
                   <button
                     onClick={() => {
                       const songs = sections.find((s) => s.type === 'songs');
@@ -158,8 +160,13 @@ function ArtistContent() {
                     <Play className="w-4 h-4 fill-current" />
                     Play
                   </button>
-                </div>
-              ) : null}
+                ) : null}
+                <FollowArtistButton
+                  artistId={id}
+                  name={header.title}
+                  thumbnail={header.thumbnail}
+                />
+              </div>
             </div>
           </motion.section>
 
@@ -205,37 +212,49 @@ function ArtistContent() {
                 </h3>
                 <div className="flex gap-3 overflow-x-auto pb-2 -mx-1 px-1 snap-x snap-mandatory">
                   {section.items.map((item: SectionItem) => (
-                    <button
-                      key={item.id}
-                      onClick={() => {
-                        if (item.kind === 'artist') {
-                          router.push(`/artist?id=${encodeURIComponent(item.id)}`);
-                        } else if (item.kind === 'album' || item.kind === 'playlist') {
-                          router.push(`/album?id=${encodeURIComponent(item.id)}&title=${encodeURIComponent(item.title)}`);
-                        } else {
-                          // try play: search
-                          router.push(`/search?q=${encodeURIComponent(item.title)}`);
-                        }
-                      }}
-                      className="w-[150px] sm:w-[170px] shrink-0 snap-start text-left group"
-                    >
-                      <div className="relative aspect-square rounded-2xl overflow-hidden bg-sidebar border border-border-subtle shadow-md group-hover:shadow-xl transition-all">
-                        <CoverImage src={item.thumbnail} alt={item.title} size="md" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
-                        {item.kind === 'artist' && (
-                          <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity bg-canvas/40">
-                            <span className="w-11 h-11 rounded-full bg-accent text-[#101114] flex items-center justify-center shadow-lg">
-                              <Play className="w-4 h-4 fill-current translate-x-0.5" />
-                            </span>
-                          </div>
+                    <div key={item.id} className="w-[150px] sm:w-[170px] shrink-0 snap-start relative group">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (item.kind === 'artist') {
+                            router.push(`/artist?id=${encodeURIComponent(item.id)}`);
+                          } else if (item.kind === 'album' || item.kind === 'playlist') {
+                            router.push(`/album?id=${encodeURIComponent(item.id)}&title=${encodeURIComponent(item.title)}`);
+                          } else {
+                            router.push(`/search?q=${encodeURIComponent(item.title)}`);
+                          }
+                        }}
+                        className="w-full text-left"
+                      >
+                        <div className="relative aspect-square rounded-2xl overflow-hidden bg-sidebar border border-border-subtle shadow-md group-hover:shadow-xl transition-all">
+                          <CoverImage src={item.thumbnail} alt={item.title} size="md" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
+                          {item.kind === 'artist' && (
+                            <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity bg-canvas/40">
+                              <span className="w-11 h-11 rounded-full bg-accent text-[#101114] flex items-center justify-center shadow-lg">
+                                <Play className="w-4 h-4 fill-current translate-x-0.5" />
+                              </span>
+                            </div>
+                          )}
+                        </div>
+                        <p className="mt-2 text-[13px] font-semibold text-text-primary truncate group-hover:text-accent transition-colors">
+                          {item.title}
+                        </p>
+                        {item.subtitle && (
+                          <p className="text-[11px] text-text-secondary truncate">{item.subtitle}</p>
                         )}
-                      </div>
-                      <p className="mt-2 text-[13px] font-semibold text-text-primary truncate group-hover:text-accent transition-colors">
-                        {item.title}
-                      </p>
-                      {item.subtitle && (
-                        <p className="text-[11px] text-text-secondary truncate">{item.subtitle}</p>
+                      </button>
+                      {item.kind === 'album' && (
+                        <SaveAlbumButton
+                          album={{
+                            id: item.id,
+                            title: item.title,
+                            artist: header.title,
+                            thumbnail: item.thumbnail,
+                          }}
+                          className="absolute top-2 right-2 z-10 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 transition-opacity"
+                        />
                       )}
-                    </button>
+                    </div>
                   ))}
                 </div>
               </motion.section>

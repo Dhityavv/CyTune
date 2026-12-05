@@ -582,18 +582,22 @@ export default function ListeningPage() {
       {/* ========================================================= */}
       {/* --- C. MAIN STAGE (Left Column + Right Lyrics Column) ---   */}
       {/* ========================================================= */}
-      <div className="relative z-10 flex flex-col lg:flex-row gap-8 lg:gap-12 xl:gap-16 flex-1 min-h-0 overflow-hidden items-stretch">
+      <div
+        data-lenis-prevent
+        tabIndex={0}
+        aria-label="Now playing and lyrics"
+        className="relative z-10 flex flex-col lg:flex-row gap-4 lg:gap-12 xl:gap-16 flex-1 min-h-0 overflow-y-auto overflow-x-hidden lg:overflow-hidden items-stretch"
+      >
         {/* ========================================================= */}
         {/* LEFT COLUMN: SCROLLABLE INDEPENDENTLY (Cards, Queue, Comments) */}
         {/* ========================================================= */}
         <div
           data-lenis-prevent
-          tabIndex={0}
           aria-label="Now playing, queue, and comments"
-          className="w-full lg:w-[360px] xl:w-[390px] shrink-0 flex flex-col gap-4 h-full min-h-0 overflow-y-auto overscroll-contain custom-scrollbar pr-1.5 pb-8"
+          className="max-lg:contents w-full lg:w-[360px] xl:w-[390px] shrink-0 flex flex-col gap-4 h-full min-h-0 overflow-y-auto overscroll-contain custom-scrollbar pr-1.5 pb-8"
         >
           {/* 1. Artwork Card (Clean 1:1 Aspect Ratio matching other cards' width) */}
-          <div className="relative aspect-square w-full shrink-0 rounded-3xl overflow-hidden border border-white/12 bg-white/[0.03] backdrop-blur-2xl shadow-[0_8px_30px_rgba(0,0,0,0.15)] ring-1 ring-white/10 group transition-transform duration-500 hover:scale-[1.01]">
+          <div className="order-1 relative aspect-square w-full shrink-0 rounded-3xl overflow-hidden border border-white/12 bg-white/[0.03] backdrop-blur-2xl shadow-[0_8px_30px_rgba(0,0,0,0.15)] ring-1 ring-white/10 group transition-transform duration-500 hover:scale-[1.01]">
             {/* Background Ambient Glow */}
             {currentTrack.thumbnail && (
               <img
@@ -640,7 +644,7 @@ export default function ListeningPage() {
           </div>
 
           {/* 2. Song Control Deck Card (Pure Frosted Glass with Micro-Interactions & Audio Visualizer) */}
-          <div className="p-4 sm:p-5 rounded-3xl bg-white/[0.04] backdrop-blur-2xl border border-white/12 shadow-[0_8px_30px_rgba(0,0,0,0.15)] ring-1 ring-white/10 space-y-3 shrink-0">
+          <div className="order-2 p-4 sm:p-5 rounded-3xl bg-white/[0.04] backdrop-blur-2xl border border-white/12 shadow-[0_8px_30px_rgba(0,0,0,0.15)] ring-1 ring-white/10 space-y-3 shrink-0">
             {/* Title, Artist, and Micro-Interaction Action Buttons */}
             <div className="flex items-center justify-between gap-3">
               <div className="min-w-0">
@@ -820,7 +824,7 @@ export default function ListeningPage() {
           </div>
 
           {/* 3. Up Next / Queue Card (Clean Frosted Glass with Guaranteed Unique Keys) */}
-          <div className="p-4 sm:p-5 rounded-3xl bg-white/[0.04] backdrop-blur-2xl border border-white/12 shadow-[0_8px_30px_rgba(0,0,0,0.15)] ring-1 ring-white/10 space-y-3 shrink-0">
+          <div className="order-4 p-4 sm:p-5 rounded-3xl bg-white/[0.04] backdrop-blur-2xl border border-white/12 shadow-[0_8px_30px_rgba(0,0,0,0.15)] ring-1 ring-white/10 space-y-3 shrink-0">
             {/* Queue Header */}
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
@@ -928,7 +932,7 @@ export default function ListeningPage() {
           </div>
 
           {/* 4. Real Community Comments Card (Clean 0-start, Login Required, Deletable by Author) */}
-          <div className="p-4 sm:p-5 rounded-3xl bg-white/[0.04] backdrop-blur-2xl border border-white/12 shadow-[0_8px_30px_rgba(0,0,0,0.15)] ring-1 ring-white/10 space-y-3.5 shrink-0">
+          <div className="order-5 p-4 sm:p-5 rounded-3xl bg-white/[0.04] backdrop-blur-2xl border border-white/12 shadow-[0_8px_30px_rgba(0,0,0,0.15)] ring-1 ring-white/10 space-y-3.5 shrink-0">
             {/* Comments Header */}
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
@@ -1039,7 +1043,7 @@ export default function ListeningPage() {
         {/* ========================================================= */}
         {/* RIGHT COLUMN: INDEPENDENT SYNCHRONIZED FLOATING LYRICS    */}
         {/* ========================================================= */}
-        <div className="flex-1 min-w-0 flex flex-col h-full min-h-0 relative overflow-hidden">
+        <div className="order-3 w-full h-[48vh] min-h-[260px] shrink-0 lg:order-none lg:w-auto lg:flex-1 lg:h-full min-w-0 flex flex-col min-h-0 relative overflow-hidden">
           {/* Header row: "Lyrics" title, LIVE badge, and Jump Buttons */}
           <div className="flex items-center justify-between pb-4 px-6 sm:px-10 lg:px-14 xl:px-16 border-b border-white/5 z-20 shrink-0">
             <div className="flex items-center gap-3">

@@ -12,6 +12,7 @@ import TrackCard from '@/components/TrackCard';
 import { useRouter } from 'next/navigation';
 import AppLink from '@/components/AppLink';
 import { useLangStore, useT } from '@/store/useLangStore';
+import SaveAlbumButton from '@/components/SaveAlbumButton';
 
 type HomePayload = {
   trending: Track[];
@@ -83,30 +84,82 @@ function SectionHead({ title, subtitle, action }: { title: string; subtitle?: st
 
 function Rail({ children }: { children: React.ReactNode }) {
   const railRef = useRef<HTMLDivElement>(null);
+  const dragRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startScrollLeft: number;
+    moved: boolean;
+  } | null>(null);
+  const suppressClickRef = useRef(false);
 
   useEffect(() => {
     const rail = railRef.current;
     if (!rail) return;
 
     const handleWheel = (event: WheelEvent) => {
-      if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+      const delta = event.shiftKey
+        ? event.deltaX || event.deltaY
+        : Math.abs(event.deltaX) > Math.abs(event.deltaY)
+          ? event.deltaX
+          : event.deltaY;
+      if (!delta) return;
       const maxScrollLeft = rail.scrollWidth - rail.clientWidth;
       if (maxScrollLeft <= 0) return;
-      if ((event.deltaY < 0 && rail.scrollLeft <= 0) || (event.deltaY > 0 && rail.scrollLeft >= maxScrollLeft)) return;
+      if ((delta < 0 && rail.scrollLeft <= 0) || (delta > 0 && rail.scrollLeft >= maxScrollLeft)) return;
       event.preventDefault();
-      rail.scrollLeft = Math.max(0, Math.min(maxScrollLeft, rail.scrollLeft + event.deltaY));
+      rail.scrollLeft = Math.max(0, Math.min(maxScrollLeft, rail.scrollLeft + delta));
     };
 
     rail.addEventListener('wheel', handleWheel, { passive: false });
     return () => rail.removeEventListener('wheel', handleWheel);
   }, []);
 
+  const handlePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.pointerType !== 'mouse' || event.button !== 0) return;
+    dragRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startScrollLeft: event.currentTarget.scrollLeft,
+      moved: false,
+    };
+  };
+
+  const handlePointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    const distance = event.clientX - drag.startX;
+    if (!drag.moved && Math.abs(distance) < 6) return;
+    drag.moved = true;
+    suppressClickRef.current = true;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    event.currentTarget.scrollLeft = drag.startScrollLeft - distance;
+    event.preventDefault();
+  };
+
+  const handlePointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (dragRef.current?.pointerId !== event.pointerId) return;
+    dragRef.current = null;
+    window.setTimeout(() => {
+      suppressClickRef.current = false;
+    }, 0);
+  };
+
   return (
     <div className="relative">
       <div
         ref={railRef}
-        className="flex gap-3 overflow-x-auto overscroll-x-contain pb-2 -mx-1 px-1 snap-x snap-mandatory scrollbar-none"
+        className="flex gap-3 overflow-x-auto overscroll-x-contain pb-2 -mx-1 px-1 snap-x snap-mandatory scrollbar-none cursor-grab active:cursor-grabbing select-none"
         data-lenis-prevent-horizontal
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerUp}
+        onClickCapture={(event) => {
+          if (!suppressClickRef.current) return;
+          event.preventDefault();
+          event.stopPropagation();
+          suppressClickRef.current = false;
+        }}
       >
         {children}
       </div>
@@ -309,14 +362,23 @@ export default function Home() {
         <Rail>
           {(loading ? Array.from({ length: 6 }) : data.albumsForYou).map((album: any, idx: number) => (
             album ? (
-              <button key={`album-${album.id}-${idx}`} type="button" onClick={() => router.push('/album?id=' + encodeURIComponent(album.id))}
-                className="w-[168px] sm:w-[184px] shrink-0 snap-start text-left group">
-                <div className="aspect-square rounded-2xl overflow-hidden bg-surface border border-border-subtle group-hover:border-border-strong transition-colors">
-                  <CoverImage src={album.thumbnail} alt={album.title} size="md" className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-500" />
-                </div>
-                <p className="mt-2.5 text-[13px] font-medium text-text-primary truncate">{album.title}</p>
-                <p className="text-[11px] text-text-muted truncate">{album.artist}{album.year ? ` · ${album.year}` : ''}</p>
-              </button>
+              <div key={`album-${album.id}-${idx}`} className="w-[168px] sm:w-[184px] shrink-0 snap-start relative group">
+                <button
+                  type="button"
+                  onClick={() => router.push('/album?id=' + encodeURIComponent(album.id))}
+                  className="w-full text-left"
+                >
+                  <div className="aspect-square rounded-2xl overflow-hidden bg-surface border border-border-subtle group-hover:border-border-strong transition-colors">
+                    <CoverImage src={album.thumbnail} alt={album.title} size="md" className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-500" />
+                  </div>
+                  <p className="mt-2.5 text-[13px] font-medium text-text-primary truncate">{album.title}</p>
+                  <p className="text-[11px] text-text-muted truncate">{album.artist}{album.year ? ` · ${album.year}` : ''}</p>
+                </button>
+                <SaveAlbumButton
+                  album={album}
+                  className="absolute top-2 right-2 z-10 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 transition-opacity"
+                />
+              </div>
             ) : <div key={idx} className="w-[168px] sm:w-[184px] shrink-0"><div className="aspect-square rounded-2xl bg-surface animate-pulse" /></div>
           ))}
         </Rail>

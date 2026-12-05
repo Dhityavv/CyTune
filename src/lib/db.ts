@@ -25,6 +25,26 @@ export interface HistoryRecord {
   userId?: string;
 }
 
+export interface FollowedArtistRecord {
+  id: string;
+  artistId: string;
+  name: string;
+  thumbnail: string;
+  followedAt: number;
+  userId: string;
+}
+
+export interface SavedAlbumRecord {
+  id: string;
+  albumId: string;
+  title: string;
+  artist: string;
+  thumbnail: string;
+  year?: string;
+  savedAt: number;
+  userId: string;
+}
+
 export interface UserFeedbackRecord {
   id?: number;
   trackId: string;
@@ -78,6 +98,8 @@ export class CyTuneDB extends Dexie {
   likedTracks!: Table<LikedTrack, string>;
   playlists!: Table<PlaylistRecord, string>;
   history!: Table<HistoryRecord, number>;
+  followedArtists!: Table<FollowedArtistRecord, string>;
+  savedAlbums!: Table<SavedAlbumRecord, string>;
   userFeedback!: Table<UserFeedbackRecord, number>;
   recommendationCooldowns!: Table<RecommendationCooldownRecord, string>;
   authUsers!: Table<AuthUserRecord, string>;
@@ -117,6 +139,18 @@ export class CyTuneDB extends Dexie {
       recommendationCooldowns: 'trackId, artist, cooldownUntil',
       authUsers: 'email, id, username',
       trackComments: 'id, songId, userId, createdAt',
+    });
+
+    this.version(5).stores({
+      likedTracks: 'id, likedAt, title, artist, userId',
+      playlists: 'id, name, createdAt, updatedAt, userId',
+      history: '++id, trackId, playedAt, userId',
+      userFeedback: '++id, trackId, artist, action, timestamp',
+      recommendationCooldowns: 'trackId, artist, cooldownUntil',
+      authUsers: 'email, id, username',
+      trackComments: 'id, songId, userId, createdAt',
+      followedArtists: 'id, artistId, userId, followedAt, name',
+      savedAlbums: 'id, albumId, userId, savedAt, artist, title',
     });
   }
 }

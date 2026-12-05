@@ -12,6 +12,7 @@ interface TrackRowProps {
   track: Track;
   index: number;
   queueContext?: Track[];
+  metaLabel?: string;
 }
 
 function formatDuration(seconds: number): string {
@@ -21,18 +22,24 @@ function formatDuration(seconds: number): string {
   return `${mins}:${secs.toString().padStart(2, '0')}`;
 }
 
-export function TrackTableHeader({ showAlbum = true }: { showAlbum?: boolean }) {
+export function TrackTableHeader({
+  showAlbum = true,
+  thirdColumnLabel = 'Album',
+}: {
+  showAlbum?: boolean;
+  thirdColumnLabel?: string;
+}) {
   return (
-    <div className="grid grid-cols-[36px_minmax(0,1fr)_80px] md:grid-cols-[36px_minmax(0,1fr)_minmax(120px,220px)_132px] items-center px-3 py-2 text-[11px] font-semibold text-text-muted uppercase tracking-wider border-b border-border-subtle mb-1 select-none">
+    <div className="grid grid-cols-[36px_minmax(0,1fr)_124px] md:grid-cols-[36px_minmax(0,1fr)_minmax(120px,220px)_160px] items-center px-3 py-2 text-[11px] font-semibold text-text-muted uppercase tracking-wider border-b border-border-subtle mb-1 select-none">
       <span className="text-center">#</span>
       <span className="pl-3">Title</span>
-      {showAlbum && <span className="hidden md:block">Album</span>}
+      {showAlbum && <span className="hidden md:block">{thirdColumnLabel}</span>}
       <span className="text-right pr-2">Actions</span>
     </div>
   );
 }
 
-export default function TrackRow({ track, index, queueContext }: TrackRowProps) {
+export default function TrackRow({ track, index, queueContext, metaLabel }: TrackRowProps) {
   const currentTrack = usePlayerStore((s) => s.currentTrack);
   const isPlaying = usePlayerStore((s) => s.isPlaying);
   const playTrack = usePlayerStore((s) => s.playTrack);
@@ -61,7 +68,7 @@ export default function TrackRow({ track, index, queueContext }: TrackRowProps) 
 
   return (
     <div
-      className={`group grid grid-cols-[36px_minmax(0,1fr)_80px] md:grid-cols-[36px_minmax(0,1fr)_minmax(120px,220px)_132px] items-center px-3 py-2 rounded-xl transition-all select-none border ${
+      className={`group grid grid-cols-[36px_minmax(0,1fr)_124px] md:grid-cols-[36px_minmax(0,1fr)_minmax(120px,220px)_160px] items-center px-3 py-2 rounded-xl transition-all select-none border ${
         isCurrent
           ? 'bg-surface border-accent/40 text-text-primary shadow-sm'
           : 'bg-transparent border-transparent hover:bg-surface-hover/80 hover:border-border-subtle text-text-secondary'
@@ -118,7 +125,7 @@ export default function TrackRow({ track, index, queueContext }: TrackRowProps) 
 
       <div className="hidden md:block min-w-0 pr-3">
         <p className="text-[12px] text-text-muted truncate group-hover:text-text-secondary transition-colors">
-          {track.album || '-'}
+          {metaLabel ?? track.album ?? '-'}
         </p>
       </div>
 

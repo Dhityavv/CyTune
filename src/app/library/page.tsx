@@ -3,7 +3,7 @@
 import { useState, Suspense, useEffect } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import AppLink from '@/components/AppLink';
-import { Heart, ListMusic, History, Play, Shuffle, Plus, Trash2, Music, Download, Upload } from 'lucide-react';
+import { Heart, ListMusic, History, Play, Shuffle, Plus, Trash2, Music, Download, Upload, Users, Disc3, Sparkles } from 'lucide-react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '@/lib/db';
 import { usePlayerStore } from '@/store/usePlayerStore';
@@ -13,6 +13,56 @@ import { Track } from '@/types/music';
 import { clickable } from '@/lib/a11y';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useAuthModalStore } from '@/store/useAuthModalStore';
+import FollowArtistButton from '@/components/FollowArtistButton';
+import SaveAlbumButton, { type AlbumLibraryItem } from '@/components/SaveAlbumButton';
+
+type LibraryTab = 'favorites' | 'playlists' | 'artists' | 'albums' | 'recommendations' | 'history';
+
+function isAlbumLibraryItem(value: unknown): value is AlbumLibraryItem {
+  if (!value || typeof value !== 'object') return false;
+  const album = value as Record<string, unknown>;
+  return (
+    typeof album.id === 'string' &&
+    typeof album.title === 'string' &&
+    typeof album.artist === 'string' &&
+    typeof album.thumbnail === 'string'
+  );
+}
+
+function AlbumCards({ albums }: { albums: AlbumLibraryItem[] }) {
+  return (
+    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3.5">
+      {albums.map((album) => (
+        <div
+          key={album.id}
+          className="group relative p-3.5 rounded-2xl bg-surface/60 hover:bg-surface-hover border border-border-subtle hover:border-border-hover transition-all flex flex-col shadow-md hover:shadow-xl hover:shadow-black/50"
+        >
+          <AppLink
+            href={`/album?id=${encodeURIComponent(album.id)}&title=${encodeURIComponent(album.title)}`}
+            className="block min-w-0"
+          >
+            <div className="aspect-square rounded-xl bg-sidebar overflow-hidden mb-3 shadow-sm ring-1 ring-border-subtle">
+              <CoverImage
+                src={album.thumbnail}
+                alt={album.title}
+                size="lg"
+                className="w-full h-full object-cover group-hover:scale-[1.04] transition-transform duration-300"
+              />
+            </div>
+            <h3 className="font-semibold text-text-primary text-[13px] truncate">{album.title}</h3>
+            <p className="text-[11px] text-text-secondary mt-0.5 truncate">
+              {album.artist}{album.year ? ` · ${album.year}` : ''}
+            </p>
+          </AppLink>
+          <SaveAlbumButton
+            album={album}
+            className="absolute top-4 right-4 z-10"
+          />
+        </div>
+      ))}
+    </div>
+  );
+}
 
 function formatRelativeTime(timestamp: number): string {
   const diffMs = Date.now() - timestamp;
@@ -29,11 +79,18 @@ function LibraryContent() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const tabParam = searchParams.get('tab');
-  const validTab = (tabParam === 'favorites' || tabParam === 'playlists' || tabParam === 'history') ? tabParam : null;
+  const validTab: LibraryTab | null = (
+    tabParam === 'favorites' ||
+    tabParam === 'playlists' ||
+    tabParam === 'artists' ||
+    tabParam === 'albums' ||
+    tabParam === 'recommendations' ||
+    tabParam === 'history'
+  ) ? tabParam : null;
 
-  const [selectedTab, setSelectedTab] = useState<'favorites' | 'playlists' | 'history'>('favorites');
+  const [selectedTab, setSelectedTab] = useState<LibraryTab>('favorites');
   const activeTab = validTab || selectedTab;
-  const setActiveTab = (tab: 'favorites' | 'playlists' | 'history') => {
+  const setActiveTab = (tab: LibraryTab) => {
     setSelectedTab(tab);
     router.replace(`/library?tab=${tab}`, { scroll: false });
   };
@@ -45,6 +102,10 @@ function LibraryContent() {
   const [libraryNotice, setLibraryNotice] = useState('');
   const [pendingPlaylistDelete, setPendingPlaylistDelete] = useState<{ id: string; name: string } | null>(null);
   const [confirmClearHistory, setConfirmClearHistory] = useState(false);
+  const [recommendedAlbums, setRecommendedAlbums] = useState<AlbumLibraryItem[]>([]);
+  const [recommendationsLoading, setRecommendationsLoading] = useState(false);
+  const [recommendationsError, setRecommendationsError] = useState('');
+  const [recommendationAttempt, setRecommendationAttempt] = useState(0);
 
   // Deep-link compatibility: /library?pl=<id> now opens the dedicated playlist page.
   const playlistParam = searchParams.get('pl');
@@ -79,6 +140,47 @@ function LibraryContent() {
     const all = await db.playlists.orderBy('updatedAt').reverse().toArray();
     return all.filter((p) => (p.userId || 'guest') === activeUserId);
   }, [user?.id]);
+
+  const followedArtists = useLiveQuery(async () => {
+    const all = await db.followedArtists.orderBy('followedAt').reverse().toArray();
+    return all.filter((artist) => artist.userId === activeUserId);
+  }, [user?.id]);
+
+  const savedAlbums = useLiveQuery(async () => {
+    const all = await db.savedAlbums.orderBy('savedAt').reverse().toArray();
+    return all.filter((album) => album.userId === activeUserId);
+  }, [user?.id]);
+
+  useEffect(() => {
+    if (activeTab !== 'recommendations') return;
+    let cancelled = false;
+
+    async function loadRecommendations() {
+      setRecommendationsLoading(true);
+      setRecommendationsError('');
+      try {
+        const response = await fetch('/api/explore');
+        if (!response.ok) throw new Error(`Recommendations request failed with status ${response.status}`);
+        const data = await response.json();
+        const albums = Array.isArray(data.albumsForYou)
+          ? data.albumsForYou.filter(isAlbumLibraryItem)
+          : [];
+        if (!cancelled) setRecommendedAlbums(albums);
+      } catch (error) {
+        if (!cancelled) {
+          console.error('Failed to load album recommendations:', error);
+          setRecommendationsError('Could not load recommendations. Please try again.');
+        }
+      } finally {
+        if (!cancelled) setRecommendationsLoading(false);
+      }
+    }
+
+    loadRecommendations();
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab, recommendationAttempt]);
 
   const handlePlayAll = (tracks: Track[], shuffle: boolean = false) => {
     if (!tracks || tracks.length === 0) return;
@@ -267,10 +369,10 @@ function LibraryContent() {
         </div>
 
         {/* Tab Buttons */}
-        <div className="flex items-center gap-1 bg-surface p-1 rounded-2xl border border-border-subtle self-start sm:self-auto shadow-sm">
+        <div className="flex flex-wrap items-center gap-1 bg-surface p-1 rounded-2xl border border-border-subtle self-start sm:self-auto shadow-sm max-w-full">
           <button
             onClick={() => setActiveTab('favorites')}
-            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-all ${
+            className={`flex shrink-0 items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-all ${
               activeTab === 'favorites'
                 ? 'bg-accent text-[#101114] shadow-md shadow-[#C9A94D]/25'
                 : 'text-text-secondary hover:text-text-primary hover:bg-surface-hover'
@@ -282,7 +384,7 @@ function LibraryContent() {
 
           <button
             onClick={() => setActiveTab('playlists')}
-            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-all ${
+            className={`flex shrink-0 items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-all ${
               activeTab === 'playlists'
                 ? 'bg-accent text-[#101114] shadow-md shadow-[#C9A94D]/25'
                 : 'text-text-secondary hover:text-text-primary hover:bg-surface-hover'
@@ -293,8 +395,44 @@ function LibraryContent() {
           </button>
 
           <button
+            onClick={() => setActiveTab('artists')}
+            className={`flex shrink-0 items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-all ${
+              activeTab === 'artists'
+                ? 'bg-accent text-[#101114] shadow-md shadow-[#C9A94D]/25'
+                : 'text-text-secondary hover:text-text-primary hover:bg-surface-hover'
+            }`}
+          >
+            <Users className="w-3.5 h-3.5" />
+            <span>Artists ({followedArtists?.length || 0})</span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab('albums')}
+            className={`flex shrink-0 items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-all ${
+              activeTab === 'albums'
+                ? 'bg-accent text-[#101114] shadow-md shadow-[#C9A94D]/25'
+                : 'text-text-secondary hover:text-text-primary hover:bg-surface-hover'
+            }`}
+          >
+            <Disc3 className="w-3.5 h-3.5" />
+            <span>Albums ({savedAlbums?.length || 0})</span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab('recommendations')}
+            className={`flex shrink-0 items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-all ${
+              activeTab === 'recommendations'
+                ? 'bg-accent text-[#101114] shadow-md shadow-[#C9A94D]/25'
+                : 'text-text-secondary hover:text-text-primary hover:bg-surface-hover'
+            }`}
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>Recommendations</span>
+          </button>
+
+          <button
             onClick={() => setActiveTab('history')}
-            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-all ${
+            className={`flex shrink-0 items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-all ${
               activeTab === 'history'
                 ? 'bg-accent text-[#101114] shadow-md shadow-[#C9A94D]/25'
                 : 'text-text-secondary hover:text-text-primary hover:bg-surface-hover'
@@ -583,7 +721,132 @@ function LibraryContent() {
         </div>
       )}
 
-      {/* 4. Tab: Listening History */}
+      {activeTab === 'artists' && (
+        <section className="space-y-5">
+          <div className="flex items-center justify-between">
+            <h2 className="text-base font-bold text-text-primary">Followed Artists</h2>
+            {followedArtists && (
+              <span className="text-[11px] text-text-muted">{followedArtists.length} artists</span>
+            )}
+          </div>
+          {followedArtists && followedArtists.length > 0 ? (
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3.5">
+              {followedArtists.map((artist) => (
+                <div
+                  key={artist.id}
+                  className="group relative p-3.5 rounded-2xl bg-surface/60 hover:bg-surface-hover border border-border-subtle hover:border-border-hover transition-all shadow-md"
+                >
+                  <AppLink
+                    href={`/artist?id=${encodeURIComponent(artist.artistId)}`}
+                    className="block min-w-0"
+                  >
+                    <div className="aspect-square rounded-xl bg-sidebar overflow-hidden mb-3 shadow-sm ring-1 ring-border-subtle">
+                      <CoverImage
+                        src={artist.thumbnail}
+                        alt={artist.name}
+                        size="lg"
+                        className="w-full h-full object-cover group-hover:scale-[1.04] transition-transform duration-300"
+                      />
+                    </div>
+                    <h3 className="font-semibold text-text-primary text-[13px] truncate">{artist.name}</h3>
+                    <p className="text-[11px] text-text-secondary mt-0.5">Artist</p>
+                  </AppLink>
+                  <FollowArtistButton
+                    artistId={artist.artistId}
+                    name={artist.name}
+                    thumbnail={artist.thumbnail}
+                    variant="icon"
+                    className="absolute top-4 right-4 z-10"
+                  />
+                </div>
+              ))}
+            </div>
+          ) : followedArtists ? (
+            <div className="py-16 text-center space-y-3 rounded-2xl border border-border-subtle bg-surface/30">
+              <Users className="w-7 h-7 text-text-muted mx-auto" />
+              <h3 className="text-sm font-bold text-text-primary">No followed artists yet</h3>
+              <p className="text-xs text-text-secondary">Follow an artist to keep them close in My Library.</p>
+              <AppLink
+                href="/explore"
+                className="inline-block px-4 py-2 rounded-full bg-accent text-[#101114] text-xs font-bold hover:bg-accent-hover transition-colors"
+              >
+                Explore artists
+              </AppLink>
+            </div>
+          ) : (
+            <div className="py-16 text-center text-xs text-text-muted">Loading artists...</div>
+          )}
+        </section>
+      )}
+
+      {activeTab === 'albums' && (
+        <section className="space-y-5">
+          <div className="flex items-center justify-between">
+            <h2 className="text-base font-bold text-text-primary">Saved Albums</h2>
+            {savedAlbums && (
+              <span className="text-[11px] text-text-muted">{savedAlbums.length} albums</span>
+            )}
+          </div>
+          {savedAlbums && savedAlbums.length > 0 ? (
+            <AlbumCards
+              albums={savedAlbums.map((album) => ({
+                id: album.albumId,
+                title: album.title,
+                artist: album.artist,
+                thumbnail: album.thumbnail,
+                year: album.year,
+              }))}
+            />
+          ) : savedAlbums ? (
+            <div className="py-16 text-center space-y-3 rounded-2xl border border-border-subtle bg-surface/30">
+              <Disc3 className="w-7 h-7 text-text-muted mx-auto" />
+              <h3 className="text-sm font-bold text-text-primary">No saved albums yet</h3>
+              <p className="text-xs text-text-secondary">Save an album and it will appear here.</p>
+            </div>
+          ) : (
+            <div className="py-16 text-center text-xs text-text-muted">Loading albums...</div>
+          )}
+        </section>
+      )}
+
+      {activeTab === 'recommendations' && (
+        <section className="space-y-5">
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="text-base font-bold text-text-primary">Recommended Albums</h2>
+              <p className="mt-1 text-[11px] text-text-secondary">Discover more albums picked for you.</p>
+            </div>
+          </div>
+          {recommendationsLoading ? (
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3.5">
+              {Array.from({ length: 5 }, (_, index) => (
+                <div key={index} className="aspect-square rounded-2xl bg-surface animate-pulse" />
+              ))}
+            </div>
+          ) : recommendationsError ? (
+            <div className="py-10 text-center space-y-3 rounded-2xl border border-border-subtle bg-surface/30">
+              <p role="alert" className="text-xs text-text-secondary">{recommendationsError}</p>
+              <button
+                type="button"
+                onClick={() => setRecommendationAttempt((attempt) => attempt + 1)}
+                className="px-4 py-2 rounded-full bg-surface hover:bg-surface-hover border border-border-subtle text-xs font-semibold text-text-primary transition-colors"
+              >
+                Try again
+              </button>
+            </div>
+          ) : recommendedAlbums.length > 0 ? (
+            <AlbumCards albums={recommendedAlbums} />
+          ) : (
+            <div className="py-16 text-center space-y-3 rounded-2xl border border-border-subtle bg-surface/30">
+              <Sparkles className="w-7 h-7 text-text-muted mx-auto" />
+              <h3 className="text-sm font-bold text-text-primary">No recommendations available</h3>
+              <p className="text-xs text-text-secondary">Check back later for new album picks.</p>
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* Listening History */}
       {activeTab === 'history' && (
         <div className="space-y-6">
           <div className="flex items-center justify-between pb-2">
@@ -606,7 +869,7 @@ function LibraryContent() {
 
           {history && history.length > 0 ? (
             <div className="bg-surface/40 p-3 rounded-2xl border border-border-subtle shadow-sm">
-              <TrackTableHeader />
+              <TrackTableHeader thirdColumnLabel="Played" />
               <div className="space-y-1">
                 {history.map((item, idx) => (
                   <div key={`hist-${item.id}-${idx}`} className="relative group">
@@ -614,12 +877,8 @@ function LibraryContent() {
                       track={item.track}
                       index={idx}
                       queueContext={history.map((h) => h.track)}
+                      metaLabel={item.playedAt ? formatRelativeTime(item.playedAt) : undefined}
                     />
-                    {item.playedAt && (
-                      <span className="hidden lg:block absolute right-24 top-1/2 -translate-y-1/2 text-[10px] font-mono text-text-muted pointer-events-none">
-                        {formatRelativeTime(item.playedAt)}
-                      </span>
-                    )}
                   </div>
                 ))}
               </div>
