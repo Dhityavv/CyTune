@@ -97,16 +97,19 @@ function Rail({ children }: { children: React.ReactNode }) {
     if (!rail) return;
 
     const handleWheel = (event: WheelEvent) => {
-      const delta = event.shiftKey
-        ? event.deltaX || event.deltaY
-        : Math.abs(event.deltaX) > Math.abs(event.deltaY)
-          ? event.deltaX
-          : event.deltaY;
-      if (!delta) return;
-      const maxScrollLeft = rail.scrollWidth - rail.clientWidth;
-      if (maxScrollLeft <= 0) return;
-      if ((delta < 0 && rail.scrollLeft <= 0) || (delta > 0 && rail.scrollLeft >= maxScrollLeft)) return;
+      if (!event.shiftKey) {
+        if (Math.abs(event.deltaX) > Math.abs(event.deltaY)) {
+          event.preventDefault();
+          event.stopPropagation();
+        }
+        return;
+      }
+
       event.preventDefault();
+      event.stopPropagation();
+      const delta = event.deltaX || event.deltaY;
+      if (!delta) return;
+      const maxScrollLeft = Math.max(0, rail.scrollWidth - rail.clientWidth);
       rail.scrollLeft = Math.max(0, Math.min(maxScrollLeft, rail.scrollLeft + delta));
     };
 
@@ -116,6 +119,7 @@ function Rail({ children }: { children: React.ReactNode }) {
 
   const handlePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
     if (event.pointerType !== 'mouse' || event.button !== 0) return;
+    suppressClickRef.current = false;
     dragRef.current = {
       pointerId: event.pointerId,
       startX: event.clientX,
@@ -129,9 +133,9 @@ function Rail({ children }: { children: React.ReactNode }) {
     if (!drag || drag.pointerId !== event.pointerId) return;
     const distance = event.clientX - drag.startX;
     if (!drag.moved && Math.abs(distance) < 6) return;
+    if (!drag.moved) event.currentTarget.setPointerCapture(event.pointerId);
     drag.moved = true;
     suppressClickRef.current = true;
-    event.currentTarget.setPointerCapture(event.pointerId);
     event.currentTarget.scrollLeft = drag.startScrollLeft - distance;
     event.preventDefault();
   };
@@ -154,6 +158,7 @@ function Rail({ children }: { children: React.ReactNode }) {
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
+        onDragStartCapture={(event) => event.preventDefault()}
         onClickCapture={(event) => {
           if (!suppressClickRef.current) return;
           event.preventDefault();
@@ -332,19 +337,6 @@ export default function Home() {
           </div>
         </div>
       </section>
-
-      {recentHistory && recentHistory.length > 0 && (
-        <section className="home-feed-section space-y-3.5">
-          <SectionHead title={t('recentlyPlayed')} subtitle={t('recentlyPlayedSub')} action={<AppLink href="/library?tab=history" className="text-xs font-semibold text-accent hover:text-accent-hover inline-flex items-center gap-1">{t('seeAll')} <ChevronRight className="w-3.5 h-3.5" /></AppLink>} />
-          <Rail>
-            {recentQueue.map((track, idx) => (
-              <div key={`recent-${track.id}-${idx}`} className="w-[168px] sm:w-[184px] shrink-0 snap-start">
-                <TrackCard track={track} queueContext={recentQueue} />
-              </div>
-            ))}
-          </Rail>
-        </section>
-      )}
 
       <section className="home-feed-section space-y-3.5">
         <SectionHead title={t('hits2026')} subtitle={t('hits2026Sub')} />

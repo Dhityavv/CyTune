@@ -35,6 +35,7 @@ import UniversalProgressBar from '@/components/UniversalProgressBar';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useAuthModalStore } from '@/store/useAuthModalStore';
 import { LyricLineRenderer } from '@/components/lyrics/LyricLineRenderer';
+import { LYRICS_SYNC_LEAD_SECONDS } from '@/lib/lyricsTiming';
 
 function formatTime(seconds: number): string {
   if (isNaN(seconds) || seconds < 0) return '0:00';
@@ -42,9 +43,6 @@ function formatTime(seconds: number): string {
   const secs = Math.floor(seconds % 60);
   return `${mins}:${secs.toString().padStart(2, '0')}`;
 }
-
-// Raw player time, no artificial lead offset — keeps lyrics locked to audio.
-const VOCAL_ANTICIPATION_LEAD = 0;
 
 export default function ExpandedPlayer() {
   const {
@@ -170,19 +168,10 @@ export default function ExpandedPlayer() {
     }
   };
 
-  // Synchronized vocal time — raw player time, no artificial lead offset.
-  const syncedTime = currentTime + VOCAL_ANTICIPATION_LEAD;
+  const syncedTime = currentTime + LYRICS_SYNC_LEAD_SECONDS;
 
-  // Compute Active Lyric Line Index + Instrumental state
-  const {
-    activeLyricIdx,
-    isInstrumental,
-    activeLineGapBefore,
-  } = useMemo(() => {
-    if (!lyrics?.lines || lyrics.lines.length === 0) {
-      return { activeLyricIdx: -1, isInstrumental: false, activeLineGapBefore: 0 };
-    }
-
+  const activeLyricIdx = useMemo(() => {
+    if (!lyrics?.lines || lyrics.lines.length === 0) return -1;
     let idx = -1;
     for (let i = 0; i < lyrics.lines.length; i++) {
       if (syncedTime >= lyrics.lines[i].time) {
@@ -191,22 +180,7 @@ export default function ExpandedPlayer() {
         break;
       }
     }
-
-    let instrumental = false;
-    let gapBefore = 0;
-    if (idx >= 0) {
-      const activeLine = lyrics.lines[idx];
-      const activeEnd = activeLine.endTime ?? activeLine.time;
-      const nextLine = lyrics.lines[idx + 1];
-      const nextStart = nextLine ? nextLine.time : Infinity;
-
-      if (syncedTime >= activeEnd && syncedTime < nextStart) {
-        instrumental = true;
-      }
-      gapBefore = activeLine.gapBefore ?? 0;
-    }
-
-    return { activeLyricIdx: idx, isInstrumental: instrumental, activeLineGapBefore: gapBefore };
+    return idx;
   }, [syncedTime, lyrics?.lines]);
 
   const scrollAnimationRef = useRef<number | null>(null);
@@ -497,7 +471,6 @@ export default function ExpandedPlayer() {
                     {lyrics.lines.map((line: { time: number; text: string; words?: any[]; endTime?: number }, idx: number) => {
                       const isActive = idx === activeLyricIdx;
                       const isPast = idx < activeLyricIdx;
-                      const nextLine = lyrics.lines[idx + 1];
                       return (
                         <div
                           key={idx}
@@ -517,7 +490,6 @@ export default function ExpandedPlayer() {
                             isPast={isPast}
                             currentTime={syncedTime}
                             size="md"
-                            isInstrumental={isInstrumental && idx === activeLyricIdx}
                           />
                         </div>
                       );

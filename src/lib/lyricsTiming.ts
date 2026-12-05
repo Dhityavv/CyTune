@@ -1,0 +1,1 @@
+export const LYRICS_SYNC_LEAD_SECONDS = 0.45;

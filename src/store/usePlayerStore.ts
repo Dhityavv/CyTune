@@ -372,21 +372,28 @@ export const usePlayerStore = create<PlayerStore>((set, get) => ({
 
   loadLyricsForCurrent: async () => {
     const track = get().currentTrack;
-    if (!track) return;
+    if (!track) {
+      set({ lyrics: null, loadingLyrics: false });
+      return;
+    }
 
     set({ loadingLyrics: true });
     try {
       const res = await fetch(
         `/api/lyrics?title=${encodeURIComponent(track.title)}&artist=${encodeURIComponent(track.artist)}&duration=${track.duration}`
       );
+      if (get().currentTrack?.id !== track.id) return;
       if (res.ok) {
         const data: SyncedLyrics = await res.json();
+        if (get().currentTrack?.id !== track.id) return;
         set({ lyrics: data, loadingLyrics: false });
       } else {
         set({ lyrics: null, loadingLyrics: false });
       }
     } catch {
-      set({ lyrics: null, loadingLyrics: false });
+      if (get().currentTrack?.id === track.id) {
+        set({ lyrics: null, loadingLyrics: false });
+      }
     }
   },
 

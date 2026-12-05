@@ -37,6 +37,7 @@ import AuthModal from '@/components/AuthModal';
 import UniversalProgressBar from '@/components/UniversalProgressBar';
 import AudioVisualizer from '@/components/AudioVisualizer';
 import { extractDominantColor, ColorRGB, getFallbackColor } from '@/lib/colorExtractor';
+import { LYRICS_SYNC_LEAD_SECONDS } from '@/lib/lyricsTiming';
 import { LyricLineRenderer } from '@/components/lyrics/LyricLineRenderer';
 
 function formatElapsed(seconds: number): string {
@@ -64,10 +65,6 @@ function formatCommentTime(timestamp: number): string {
   const days = Math.floor(hours / 24);
   return `${days}d ago`;
 }
-
-// Precision vocal alignment. We no longer add a fixed lead offset; instead we
-// read the raw player currentTime so lyrics stay locked to the actual audio.
-const VOCAL_ANTICIPATION_LEAD = 0;
 
 export default function ListeningPage() {
   const router = useRouter();
@@ -333,19 +330,10 @@ export default function ListeningPage() {
     targetPosRef.current.y = e.clientY - rect.top;
   }, []);
 
-  // Synchronized vocal time — raw player time, no artificial lead offset.
-  const syncedTime = currentTime + VOCAL_ANTICIPATION_LEAD;
+  const syncedTime = currentTime + LYRICS_SYNC_LEAD_SECONDS;
 
-  // Compute Active Lyric Line Index + Instrumental state
-  const {
-    activeLyricIdx,
-    isInstrumental,
-    activeLineGapBefore,
-  } = useMemo(() => {
-    if (!lyrics?.lines || lyrics.lines.length === 0) {
-      return { activeLyricIdx: -1, isInstrumental: false, activeLineGapBefore: 0 };
-    }
-
+  const activeLyricIdx = useMemo(() => {
+    if (!lyrics?.lines || lyrics.lines.length === 0) return -1;
     let idx = -1;
     for (let i = 0; i < lyrics.lines.length; i++) {
       if (syncedTime >= lyrics.lines[i].time) {
@@ -354,24 +342,7 @@ export default function ListeningPage() {
         break;
       }
     }
-
-    // Instrumental detection: playhead is past the active line's endTime
-    // and has not yet reached the next line's start time.
-    let instrumental = false;
-    let gapBefore = 0;
-    if (idx >= 0) {
-      const activeLine = lyrics.lines[idx];
-      const activeEnd = activeLine.endTime ?? activeLine.time;
-      const nextLine = lyrics.lines[idx + 1];
-      const nextStart = nextLine ? nextLine.time : Infinity;
-
-      if (syncedTime >= activeEnd && syncedTime < nextStart) {
-        instrumental = true;
-      }
-      gapBefore = activeLine.gapBefore ?? 0;
-    }
-
-    return { activeLyricIdx: idx, isInstrumental: instrumental, activeLineGapBefore: gapBefore };
+    return idx;
   }, [syncedTime, lyrics?.lines]);
 
   // Butter-Smooth Auto-Scroll to Active Lyric (bypassed during manual navigation)
@@ -497,12 +468,6 @@ export default function ListeningPage() {
     );
   }
 
-  // Active line vocal timing calculations
-  const activeLineObj = activeLyricIdx >= 0 && lyrics?.lines ? lyrics.lines[activeLyricIdx] : null;
-  const nextLineObj = activeLyricIdx >= 0 && lyrics?.lines ? lyrics.lines[activeLyricIdx + 1] : null;
-  const lineStartTime = activeLineObj ? activeLineObj.time : 0;
-  const gapToNext = nextLineObj ? Math.max(1, nextLineObj.time - lineStartTime) : 4;
-
   return (
     <div
       onPointerMove={handlePointerMove}
@@ -584,7 +549,7 @@ export default function ListeningPage() {
       {/* ========================================================= */}
       <div
         data-lenis-prevent
-        tabIndex={0}
+        role="region"
         aria-label="Now playing and lyrics"
         className="relative z-10 flex flex-col lg:flex-row gap-4 lg:gap-12 xl:gap-16 flex-1 min-h-0 overflow-y-auto overflow-x-hidden lg:overflow-hidden items-stretch"
       >
@@ -1088,7 +1053,6 @@ export default function ListeningPage() {
               lyrics.lines.map((line, idx) => {
                 const isActive = idx === activeLyricIdx;
                 const isPast = idx < activeLyricIdx;
-                const nextLine = lyrics.lines[idx + 1];
 
                 return (
                   <div
@@ -1112,7 +1076,7 @@ export default function ListeningPage() {
                       isPast={isPast}
                       currentTime={syncedTime}
                       size="lg"
-                      isInstrumental={isInstrumental && idx === activeLyricIdx}
+                      className="w-full max-w-[42rem] mx-auto justify-center text-center break-words"
                     />
                   </div>
                 );
