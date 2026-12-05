@@ -112,8 +112,7 @@ html {
 
 /* Native <dialog> backdrop — QueueDrawer slide-over */
 dialog::backdrop {
-  background: rgba(16, 17, 20, 0.45);
-  backdrop-filter: blur(6px);
+  background: rgba(16, 17, 20, 0.58);
 }
 
 /* QueueDrawer as right-side full-height drawer (dialog UA stylesheet centers by default) */

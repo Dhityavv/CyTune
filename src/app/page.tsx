@@ -83,7 +83,7 @@ function SectionHead({ title, subtitle, action }: { title: string; subtitle?: st
 function Rail({ children }: { children: React.ReactNode }) {
   return (
     <div className="relative">
-      <div className="flex gap-3 overflow-x-auto pb-2 -mx-1 px-1 snap-x snap-mandatory scrollbar-none">{children}</div>
+      <div className="flex gap-3 overflow-x-auto overscroll-x-contain pb-2 -mx-1 px-1 snap-x snap-mandatory scrollbar-none" data-lenis-prevent>{children}</div>
       <div className="pointer-events-none absolute right-0 top-0 bottom-2 w-10 bg-gradient-to-l from-canvas to-transparent" />
     </div>
   );
@@ -226,8 +226,8 @@ export default function Home() {
               <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-text-muted">{t('recentlyPlayed')}</span>
               <AppLink href="/library?tab=history" className="text-[11px] font-semibold text-accent hover:text-accent-hover inline-flex items-center gap-1">{t('seeAll')} <ChevronRight className="w-3 h-3" /></AppLink>
             </div>
-            <div className="space-y-1.5 max-h-[340px] overflow-auto pr-1">
-              {(recentHistory || []).slice(0, 8).map((tr, i) => (
+            <div className="space-y-1.5 max-h-[340px] overflow-y-auto overscroll-contain pr-1" data-lenis-prevent>
+              {(recentHistory || []).slice(0, 10).map((tr, i) => (
                 <button key={`rp-${tr.id}-${i}`} type="button" onClick={() => playTrack(tr, (recentHistory || []) as Track[])}
                   className="w-full flex items-center gap-3 p-2 rounded-xl text-left transition-colors border border-transparent hover:bg-surface-hover/70 hover:border-border-subtle">
                   <div className="w-10 h-10 rounded-lg overflow-hidden bg-sidebar shrink-0">
@@ -252,9 +252,9 @@ export default function Home() {
         <section className="space-y-3.5">
           <SectionHead title={t('recentlyPlayed')} subtitle={t('recentlyPlayedSub')} action={<AppLink href="/library?tab=history" className="text-xs font-semibold text-accent hover:text-accent-hover inline-flex items-center gap-1">{t('seeAll')} <ChevronRight className="w-3.5 h-3.5" /></AppLink>} />
           <Rail>
-            {recentHistory.map((track, idx) => (
+            {recentHistory.slice(0, 10).map((track, idx) => (
               <div key={`recent-${track.id}-${idx}`} className="w-[168px] sm:w-[184px] shrink-0 snap-start">
-                <TrackCard track={track} queueContext={recentHistory} />
+                <TrackCard track={track} queueContext={recentHistory.slice(0, 10)} />
               </div>
             ))}
           </Rail>

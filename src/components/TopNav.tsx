@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import { useState, useRef, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
@@ -47,7 +47,7 @@ export default function TopNav() {
   };
 
   return (
-    <header className="sticky top-0 z-30 h-14 bg-canvas/80 backdrop-blur-xl border-b border-border-subtle px-3 sm:px-8 flex items-center justify-between gap-2 sm:gap-3 select-none">
+    <header className="sticky top-0 z-30 h-14 bg-canvas/95 border-b border-border-subtle px-3 sm:px-8 flex items-center justify-between gap-2 sm:gap-3 select-none">
       {/* Brand link for compact view */}
       <div className="flex items-center gap-3 shrink-0">
         <AppLink href="/" className="flex items-center gap-2 group md:hidden" aria-label="CyTune Home">
@@ -145,7 +145,7 @@ export default function TopNav() {
               id="profile-popover"
               popover="auto"
               onToggle={(e) => setIsProfileMenuOpen((e.currentTarget as any).open)}
-              className="absolute right-0 mt-2 w-56 rounded-2xl bg-sidebar border border-border-subtle shadow-2xl py-2 z-50 text-xs text-text-primary backdrop-blur-xl"
+              className="absolute right-0 mt-2 w-56 rounded-2xl bg-sidebar border border-border-subtle shadow-2xl py-2 z-50 text-xs text-text-primary"
             >
               {/* User info banner */}
               <div className="px-4 py-2.5 border-b border-border-subtle">
