@@ -16,6 +16,7 @@ import {
   ListPlus,
   ChevronUp,
   ChevronDown,
+  GripVertical,
   ListMusic,
   Share2,
   Check,
@@ -39,6 +40,7 @@ import AudioVisualizer from '@/components/AudioVisualizer';
 import { extractDominantColor, ColorRGB, getFallbackColor } from '@/lib/colorExtractor';
 import { LYRICS_SYNC_LEAD_SECONDS } from '@/lib/lyricsTiming';
 import { LyricLineRenderer } from '@/components/lyrics/LyricLineRenderer';
+import type { Track } from '@/types/music';
 
 function formatElapsed(seconds: number): string {
   if (isNaN(seconds) || seconds < 0 || !Number.isFinite(seconds)) return '0:00';
@@ -66,51 +68,367 @@ function formatCommentTime(timestamp: number): string {
   return `${days}d ago`;
 }
 
+type QueueSource = 'queue' | 'recommendations';
+
+function CurrentTrackElapsed() {
+  const currentTime = usePlayerStore((s) => s.currentTime);
+  return <>{formatElapsed(currentTime)}</>;
+}
+
+function ListeningTimeline({ trackId }: { trackId: string }) {
+  const { currentTime, duration } = usePlayerStore(
+    useShallow((s) => ({ currentTime: s.currentTime, duration: s.duration }))
+  );
+
+  return (
+    <div className="space-y-1.5 pt-0.5">
+      <UniversalProgressBar
+        key={trackId}
+        trackId={trackId}
+        overrideTime={currentTime}
+        overrideDuration={duration}
+        seekable={true}
+        showTimestamps={false}
+        heightClass="h-1.5 group-hover:h-2.5"
+        className="w-full"
+      />
+      <div className="flex items-center justify-between text-[11px] font-mono text-white/40 px-0.5">
+        <span>{formatElapsed(currentTime)}</span>
+        <span>{formatRemaining(currentTime, duration)}</span>
+      </div>
+    </div>
+  );
+}
+
+function ListeningLyrics() {
+  const { lyrics, currentTime, seekTo } = usePlayerStore(
+    useShallow((s) => ({
+      lyrics: s.lyrics,
+      currentTime: s.currentTime,
+      seekTo: s.seekTo,
+    }))
+  );
+  const lyricsContainerRef = useRef<HTMLDivElement>(null);
+  const lineRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const isUserNavigatingRef = useRef(false);
+  const navigateTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const scrollAnimationRef = useRef<number | null>(null);
+  const syncedTime = currentTime + LYRICS_SYNC_LEAD_SECONDS;
+
+  const activeLyricIdx = useMemo(() => {
+    if (!lyrics?.lines.length) return -1;
+    let idx = -1;
+    for (let i = 0; i < lyrics.lines.length; i++) {
+      if (syncedTime >= lyrics.lines[i].time) idx = i;
+      else break;
+    }
+    return idx;
+  }, [syncedTime, lyrics?.lines]);
+
+  useEffect(() => {
+    if (activeLyricIdx < 0 || isUserNavigatingRef.current) return;
+    const container = lyricsContainerRef.current;
+    const targetEl = lineRefs.current[activeLyricIdx];
+    if (!container || !targetEl) return;
+
+    const containerRect = container.getBoundingClientRect();
+    const targetRect = targetEl.getBoundingClientRect();
+    const currentScroll = container.scrollTop;
+    const relativeTop = targetRect.top - containerRect.top;
+    const targetScrollTop = Math.max(0, currentScroll + relativeTop - containerRect.height * 0.36);
+    const start = currentScroll;
+    const change = targetScrollTop - start;
+    if (Math.abs(change) < 1) return;
+
+    if (scrollAnimationRef.current !== null) cancelAnimationFrame(scrollAnimationRef.current);
+    const duration = 520;
+    const startTime = performance.now();
+    const easeInOutCubic = (t: number) =>
+      t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+
+    const animate = (now: number) => {
+      const progress = Math.min((now - startTime) / duration, 1);
+      container.scrollTop = start + change * easeInOutCubic(progress);
+      if (progress < 1) {
+        scrollAnimationRef.current = requestAnimationFrame(animate);
+      } else {
+        scrollAnimationRef.current = null;
+      }
+    };
+
+    scrollAnimationRef.current = requestAnimationFrame(animate);
+    return () => {
+      if (scrollAnimationRef.current !== null) {
+        cancelAnimationFrame(scrollAnimationRef.current);
+        scrollAnimationRef.current = null;
+      }
+    };
+  }, [activeLyricIdx]);
+
+  useEffect(
+    () => () => {
+      if (navigateTimeoutRef.current) clearTimeout(navigateTimeoutRef.current);
+      if (scrollAnimationRef.current !== null) cancelAnimationFrame(scrollAnimationRef.current);
+    },
+    []
+  );
+
+  const scrollToLyricLine = useCallback((targetEl: HTMLDivElement | null) => {
+    const container = lyricsContainerRef.current;
+    if (!container || !targetEl) return;
+    const containerRect = container.getBoundingClientRect();
+    const targetRect = targetEl.getBoundingClientRect();
+    const targetScrollTop =
+      container.scrollTop + targetRect.top - containerRect.top - containerRect.height * 0.36;
+    container.scrollTo({ top: Math.max(0, targetScrollTop), behavior: 'auto' });
+  }, []);
+
+  const navigateToLyricLine = useCallback(
+    (targetIdx: number) => {
+      const lines = lyrics?.lines;
+      const targetLine = lines?.[targetIdx];
+      if (!targetLine || targetIdx < 0 || targetIdx >= (lines?.length ?? 0)) return;
+
+      isUserNavigatingRef.current = true;
+      if (navigateTimeoutRef.current) clearTimeout(navigateTimeoutRef.current);
+      navigateTimeoutRef.current = setTimeout(() => {
+        isUserNavigatingRef.current = false;
+      }, 650);
+
+      usePlayerStore.setState({ currentTime: targetLine.time });
+      scrollToLyricLine(lineRefs.current[targetIdx]);
+      seekTo(targetLine.time);
+    },
+    [lyrics?.lines, seekTo, scrollToLyricLine]
+  );
+
+  const jumpLyricLine = (direction: 'up' | 'down') => {
+    const lines = lyrics?.lines;
+    if (!lines?.length) return;
+    const currentBase = activeLyricIdx === -1 ? 0 : activeLyricIdx;
+    const targetIdx =
+      direction === 'up' ? Math.max(0, currentBase - 1) : Math.min(lines.length - 1, currentBase + 1);
+    navigateToLyricLine(targetIdx);
+  };
+
+  return (
+    <div className="order-3 w-full h-[48vh] min-h-[260px] shrink-0 lg:order-none lg:w-auto lg:flex-1 lg:h-full min-w-0 flex flex-col min-h-0 relative overflow-hidden">
+      <div className="flex items-center justify-between pb-4 px-6 sm:px-10 lg:px-14 xl:px-16 border-b border-white/5 z-20 shrink-0">
+        <div className="flex items-center gap-3">
+          <span className="text-xs font-bold uppercase tracking-widest text-white/50">Lyrics</span>
+          <span className="text-[10px] font-bold uppercase tracking-wider text-accent bg-accent/10 px-2.5 py-0.5 rounded-full border border-accent/20 flex items-center gap-1.5 shadow-xs">
+            <span className="w-1.5 h-1.5 rounded-full bg-accent animate-pulse" />
+            LIVE
+          </span>
+        </div>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => jumpLyricLine('up')}
+            className="w-8 h-8 rounded-full bg-white/5 hover:bg-white/15 border border-white/10 text-white/70 hover:text-white flex items-center justify-center transition-all shadow-md active:scale-90"
+            aria-label="Previous lyric line"
+          >
+            <ChevronUp className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => jumpLyricLine('down')}
+            className="w-8 h-8 rounded-full bg-white/5 hover:bg-white/15 border border-white/10 text-white/70 hover:text-white flex items-center justify-center transition-all shadow-md active:scale-90"
+            aria-label="Next lyric line"
+          >
+            <ChevronDown className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+
+      <div
+        ref={lyricsContainerRef}
+        className="relative flex-1 min-h-0 overflow-y-auto py-12 px-6 sm:px-10 lg:px-14 xl:px-16 space-y-8 sm:space-y-10 custom-scrollbar z-10"
+        style={{
+          maskImage: 'linear-gradient(to bottom, transparent 0%, black 12%, black 88%, transparent 100%)',
+          WebkitMaskImage: 'linear-gradient(to bottom, transparent 0%, black 12%, black 88%, transparent 100%)',
+        }}
+      >
+        {lyrics?.lines && lyrics.lines.length > 0 ? (
+          lyrics.lines.map((line, idx) => {
+            const isActive = idx === activeLyricIdx;
+            const isPast = idx < activeLyricIdx;
+
+            return (
+              <div
+                key={`${line.time}-${idx}`}
+                ref={(el) => {
+                  lineRefs.current[idx] = el;
+                }}
+                onClick={() => navigateToLyricLine(idx)}
+                className={`transition-opacity duration-500 ease-out cursor-pointer select-none rounded-3xl p-3 sm:p-5 ${
+                  isActive
+                    ? 'opacity-100'
+                    : isPast
+                    ? 'opacity-40 hover:opacity-70'
+                    : 'opacity-55 hover:opacity-85'
+                }`}
+              >
+                <LyricLineRenderer
+                  line={line}
+                  index={idx}
+                  isActive={isActive}
+                  isPast={isPast}
+                  currentTime={isActive && line.words?.length ? syncedTime : line.time}
+                  size="lg"
+                  className="w-full max-w-[42rem] mx-auto justify-center text-center break-words"
+                />
+              </div>
+            );
+          })
+        ) : (
+          <div className="py-20 text-center space-y-3">
+            <p className="text-sm font-medium text-white/40">Synchronized lyrics unavailable for this track.</p>
+            <p className="text-xs text-white/20">Enjoy the Hi-Fi audio stream and dynamic ambient light.</p>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+interface QueueTrackRowProps {
+  track: Track;
+  source: QueueSource;
+  index: number;
+  onPlay: () => void;
+  onRemove: () => void;
+  onReorder: (source: QueueSource, fromIndex: number, toIndex: number) => void;
+  onDragStart: (event: React.DragEvent<HTMLButtonElement>, source: QueueSource, index: number) => void;
+  onDragEnd: () => void;
+  onDragOver: (event: React.DragEvent<HTMLDivElement>) => void;
+  onDrop: (event: React.DragEvent<HTMLDivElement>, source: QueueSource, targetIndex: number) => void;
+}
+
+function QueueTrackRow({
+  track,
+  source,
+  index,
+  onPlay,
+  onRemove,
+  onReorder,
+  onDragStart,
+  onDragEnd,
+  onDragOver,
+  onDrop,
+}: QueueTrackRowProps) {
+  return (
+    <div
+      onDragOver={onDragOver}
+      onDrop={(event) => onDrop(event, source, index)}
+      className="group flex items-center justify-between p-2 rounded-2xl bg-white/[0.02] hover:bg-white/[0.08] border border-transparent hover:border-white/10 transition-all"
+    >
+      <button
+        type="button"
+        onClick={onPlay}
+        className="flex flex-1 items-center gap-2.5 min-w-0 pr-2 text-left"
+      >
+        <div className="relative w-9 h-9 rounded-xl overflow-hidden shrink-0 border border-white/10 shadow-sm">
+          <CoverImage
+            src={track.thumbnail}
+            alt={track.title}
+            size="sm"
+            className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+          />
+          <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
+            <Play className="w-3 h-3 text-white fill-current" />
+          </div>
+        </div>
+        <div className="min-w-0">
+          <p className="text-xs font-bold text-white truncate group-hover:text-accent transition-colors">
+            {track.title}
+          </p>
+          <p className="text-[11px] text-white/50 truncate">{track.artist}</p>
+        </div>
+      </button>
+
+      <div className="flex items-center gap-1 shrink-0">
+        <span className="text-[11px] font-mono text-white/40 mr-1">
+          {formatElapsed(track.duration || 0)}
+        </span>
+        <button
+          type="button"
+          draggable
+          onDragStart={(event) => onDragStart(event, source, index)}
+          onDragEnd={onDragEnd}
+          onKeyDown={(event) => {
+            if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+            event.preventDefault();
+            const nextIndex = index + (event.key === 'ArrowUp' ? -1 : 1);
+            if (nextIndex >= 0) onReorder(source, index, nextIndex);
+          }}
+          className="p-1.5 rounded-lg text-white/40 hover:text-white hover:bg-white/10 cursor-grab active:cursor-grabbing"
+          aria-label={`Reorder ${track.title}; use arrow keys to move`}
+        >
+          <GripVertical className="w-3.5 h-3.5" />
+        </button>
+        <button
+          type="button"
+          onClick={onRemove}
+          className="p-1.5 rounded-lg text-white/40 hover:text-accent hover:bg-accent/10 transition-colors"
+          aria-label={`Remove ${track.title} from ${source === 'queue' ? 'queue' : 'recommendations'}`}
+        >
+          <Trash2 className="w-3.5 h-3.5" />
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export default function ListeningPage() {
   const router = useRouter();
 
   const {
     currentTrack,
     isPlaying,
-    currentTime,
-    duration,
     repeatMode,
     isShuffle,
-    lyrics,
     queue,
     queueIndex,
     recommendationQueue,
+    loadingRecommendations,
+    smartAutoplayEnabled,
     togglePlay,
     nextTrack,
     prevTrack,
-    seekTo,
     toggleShuffle,
     cycleRepeat,
+    toggleSmartAutoplay,
     recordFeedback,
     playQueueIndex,
     removeFromQueue,
+    reorderQueue,
+    reorderRecommendations,
+    removeRecommendation,
     playRecommendedTrack,
   } = usePlayerStore(
     useShallow((s) => ({
       currentTrack: s.currentTrack,
       isPlaying: s.isPlaying,
-      currentTime: s.currentTime,
-      duration: s.duration,
       repeatMode: s.repeatMode,
       isShuffle: s.isShuffle,
-      lyrics: s.lyrics,
       queue: s.queue,
       queueIndex: s.queueIndex,
       recommendationQueue: s.recommendationQueue,
+      loadingRecommendations: s.loadingRecommendations,
+      smartAutoplayEnabled: s.smartAutoplayEnabled,
       togglePlay: s.togglePlay,
       nextTrack: s.nextTrack,
       prevTrack: s.prevTrack,
-      seekTo: s.seekTo,
       toggleShuffle: s.toggleShuffle,
       cycleRepeat: s.cycleRepeat,
+      toggleSmartAutoplay: s.toggleSmartAutoplay,
       recordFeedback: s.recordFeedback,
       playQueueIndex: s.playQueueIndex,
       removeFromQueue: s.removeFromQueue,
+      reorderQueue: s.reorderQueue,
+      reorderRecommendations: s.reorderRecommendations,
+      removeRecommendation: s.removeRecommendation,
       playRecommendedTrack: s.playRecommendedTrack,
     }))
   );
@@ -147,19 +465,6 @@ export default function ListeningPage() {
     [currentTrack?.id],
     []
   );
-
-  // Lyrics scroll refs and jitter-lock ref
-  const lyricsContainerRef = useRef<HTMLDivElement>(null);
-  const lineRefs = useRef<(HTMLDivElement | null)[]>([]);
-  const isUserNavigatingRef = useRef(false);
-  const navigateTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-
-  // Cleanup navigation lock on unmount
-  useEffect(() => {
-    return () => {
-      if (navigateTimeoutRef.current) clearTimeout(navigateTimeoutRef.current);
-    };
-  }, []);
 
   // Favorite status from Dexie (accessible to guests and logged-in users)
   const isLiked = useLiveQuery(
@@ -304,13 +609,29 @@ export default function ListeningPage() {
     };
   }, [currentTrack]);
 
-  // Ultra-Fast Hardware-Accelerated 60-120FPS Mouse Follower Loop (Zero React State Thrash)
+  // Animate the mouse follower only while it is catching up to the pointer.
+  const mouseAnimationRef = useRef<number | null>(null);
+
   useEffect(() => {
-    let animId: number;
-    const lerp = () => {
+    return () => {
+      if (mouseAnimationRef.current !== null) {
+        cancelAnimationFrame(mouseAnimationRef.current);
+        mouseAnimationRef.current = null;
+      }
+    };
+  }, []);
+
+  const handlePointerMove = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    targetPosRef.current.x = e.clientX - rect.left;
+    targetPosRef.current.y = e.clientY - rect.top;
+
+    if (mouseAnimationRef.current !== null) return;
+
+    const animate = () => {
       const dx = targetPosRef.current.x - currentPosRef.current.x;
       const dy = targetPosRef.current.y - currentPosRef.current.y;
-      
+
       currentPosRef.current.x += dx * 0.28;
       currentPosRef.current.y += dy * 0.28;
 
@@ -318,132 +639,63 @@ export default function ListeningPage() {
         mouseOrbRef.current.style.transform = `translate3d(${currentPosRef.current.x - 225}px, ${currentPosRef.current.y - 225}px, 0)`;
       }
 
-      animId = requestAnimationFrame(lerp);
-    };
-    animId = requestAnimationFrame(lerp);
-    return () => cancelAnimationFrame(animId);
-  }, []);
-
-  const handlePointerMove = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    targetPosRef.current.x = e.clientX - rect.left;
-    targetPosRef.current.y = e.clientY - rect.top;
-  }, []);
-
-  const syncedTime = currentTime + LYRICS_SYNC_LEAD_SECONDS;
-
-  const activeLyricIdx = useMemo(() => {
-    if (!lyrics?.lines || lyrics.lines.length === 0) return -1;
-    let idx = -1;
-    for (let i = 0; i < lyrics.lines.length; i++) {
-      if (syncedTime >= lyrics.lines[i].time) {
-        idx = i;
+      if (Math.abs(dx) > 0.1 || Math.abs(dy) > 0.1) {
+        mouseAnimationRef.current = requestAnimationFrame(animate);
       } else {
-        break;
-      }
-    }
-    return idx;
-  }, [syncedTime, lyrics?.lines]);
-
-  // Butter-Smooth Auto-Scroll to Active Lyric (bypassed during manual navigation)
-  const scrollAnimationRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    if (activeLyricIdx < 0 || isUserNavigatingRef.current) return;
-    const container = lyricsContainerRef.current;
-    const targetEl = lineRefs.current[activeLyricIdx];
-    if (!container || !targetEl) return;
-
-    const containerRect = container.getBoundingClientRect();
-    const targetRect = targetEl.getBoundingClientRect();
-    const currentScroll = container.scrollTop;
-
-    // Center active lyric at 36% height of container for ideal eye-level reading
-    const relativeTop = targetRect.top - containerRect.top;
-    const targetScrollTop = Math.max(0, currentScroll + relativeTop - containerRect.height * 0.36);
-
-    // Cancel any ongoing scroll animation
-    if (scrollAnimationRef.current) cancelAnimationFrame(scrollAnimationRef.current);
-
-    const start = currentScroll;
-    const change = targetScrollTop - start;
-    const duration = 400; // ms
-    const startTime = performance.now();
-
-    const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3);
-
-    const animate = (now: number) => {
-      const elapsed = now - startTime;
-      const progress = Math.min(elapsed / duration, 1);
-      const eased = easeOutCubic(progress);
-      container.scrollTop = start + change * eased;
-
-      if (progress < 1) {
-        scrollAnimationRef.current = requestAnimationFrame(animate);
-      } else {
-        scrollAnimationRef.current = null;
+        mouseAnimationRef.current = null;
       }
     };
 
-    scrollAnimationRef.current = requestAnimationFrame(animate);
-
-    return () => {
-      if (scrollAnimationRef.current) cancelAnimationFrame(scrollAnimationRef.current);
-    };
-  }, [activeLyricIdx]);
-
-  // Scroll a specific lyric line into view (used by manual line jump)
-  const scrollToLyricLine = useCallback((targetEl: HTMLDivElement | null) => {
-    const container = lyricsContainerRef.current;
-    if (!container || !targetEl) return;
-    const containerRect = container.getBoundingClientRect();
-    const targetRect = targetEl.getBoundingClientRect();
-    const currentScroll = container.scrollTop;
-    const relativeTop = targetRect.top - containerRect.top;
-    const targetScrollTop = currentScroll + relativeTop - containerRect.height * 0.36;
-    container.scrollTo({ top: Math.max(0, targetScrollTop), behavior: 'auto' });
+    mouseAnimationRef.current = requestAnimationFrame(animate);
   }, []);
-
-  // Seamless, butter-smooth navigation to any lyric line (jitter-free)
-  const navigateToLyricLine = useCallback(
-    (targetIdx: number) => {
-      const targetLine = lyrics?.lines?.[targetIdx];
-      if (!targetLine || targetIdx < 0 || targetIdx >= (lyrics?.lines?.length ?? 0)) return;
-
-      // Lock auto-scroll during manual jump so they don't fight each other
-      isUserNavigatingRef.current = true;
-      if (navigateTimeoutRef.current) clearTimeout(navigateTimeoutRef.current);
-      navigateTimeoutRef.current = setTimeout(() => {
-        isUserNavigatingRef.current = false;
-      }, 650);
-
-      // 1. Optimistic immediate time update
-      usePlayerStore.setState({ currentTime: targetLine.time });
-
-      // 2. Scroll immediately to target line
-      scrollToLyricLine(lineRefs.current[targetIdx]);
-
-      seekTo(targetLine.time);
-    },
-    [lyrics?.lines, seekTo, scrollToLyricLine]
-  );
-
-  // Jump to next or previous lyric line
-  const jumpLyricLine = (direction: 'up' | 'down') => {
-    if (!lyrics?.lines || lyrics.lines.length === 0) return;
-    const currentBase = activeLyricIdx === -1 ? 0 : activeLyricIdx;
-    const targetIdx =
-      direction === 'up'
-        ? Math.max(0, currentBase - 1)
-        : Math.min(lyrics.lines.length - 1, currentBase + 1);
-    navigateToLyricLine(targetIdx);
-  };
 
   // Upcoming queue items
   const upcomingQueue = useMemo(() => {
     if (!queue || queue.length === 0) return [];
     return queue.slice(queueIndex + 1);
   }, [queue, queueIndex]);
+
+  const draggedQueueItemRef = useRef<{ source: QueueSource; index: number } | null>(null);
+
+  const reorderDisplayedQueue = (source: QueueSource, fromIndex: number, toIndex: number) => {
+    if (source === 'queue') {
+      reorderQueue(queueIndex + 1 + fromIndex, queueIndex + 1 + toIndex);
+    } else {
+      reorderRecommendations(fromIndex, toIndex);
+    }
+  };
+
+  const handleQueueDragStart = (
+    event: React.DragEvent<HTMLButtonElement>,
+    source: QueueSource,
+    index: number
+  ) => {
+    draggedQueueItemRef.current = { source, index };
+    event.dataTransfer.effectAllowed = 'move';
+    event.dataTransfer.setData('text/plain', `${source}:${index}`);
+  };
+
+  const handleQueueDragOver = (event: React.DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'move';
+  };
+
+  const handleQueueDrop = (
+    event: React.DragEvent<HTMLDivElement>,
+    source: QueueSource,
+    targetIndex: number
+  ) => {
+    event.preventDefault();
+    const draggedItem = draggedQueueItemRef.current;
+    if (draggedItem?.source === source) {
+      reorderDisplayedQueue(source, draggedItem.index, targetIndex);
+    }
+    draggedQueueItemRef.current = null;
+  };
+
+  const handleQueueDragEnd = () => {
+    draggedQueueItemRef.current = null;
+  };
 
   if (!currentTrack) {
     return (
@@ -603,7 +855,7 @@ export default function ListeningPage() {
                 </h3>
               </div>
               <div className="shrink-0 font-mono text-[11px] text-white/80 bg-black/60 px-2.5 py-1 rounded-lg backdrop-blur-md border border-white/10">
-                {formatElapsed(currentTime)}
+                <CurrentTrackElapsed />
               </div>
             </div>
           </div>
@@ -710,22 +962,7 @@ export default function ListeningPage() {
             </div>
 
             {/* Revamped Scrubber Timeline Bar (Keyed by Track ID to guarantee clean 0-start on song change) */}
-            <div className="space-y-1.5 pt-0.5">
-              <UniversalProgressBar
-                key={currentTrack.id}
-                trackId={currentTrack.id}
-                overrideTime={currentTime}
-                overrideDuration={duration}
-                seekable={true}
-                showTimestamps={false}
-                heightClass="h-1.5 group-hover:h-2.5"
-                className="w-full"
-              />
-              <div className="flex items-center justify-between text-[11px] font-mono text-white/40 px-0.5">
-                <span>{formatElapsed(currentTime)}</span>
-                <span>{formatRemaining(currentTime, duration)}</span>
-              </div>
-            </div>
+            <ListeningTimeline trackId={currentTrack.id} />
 
             {/* Playback Controls Row */}
             <div className="flex items-center justify-between pt-0.5 px-1">
@@ -788,109 +1025,84 @@ export default function ListeningPage() {
             </div>
           </div>
 
-          {/* 3. Up Next / Queue Card (Clean Frosted Glass with Guaranteed Unique Keys) */}
+          {/* 3. Up Next / Queue Card */}
           <div className="order-4 p-4 sm:p-5 rounded-3xl bg-white/[0.04] backdrop-blur-2xl border border-white/12 shadow-[0_8px_30px_rgba(0,0,0,0.15)] ring-1 ring-white/10 space-y-3 shrink-0">
-            {/* Queue Header */}
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <ListMusic className="w-4 h-4 text-accent" />
                 <h3 className="text-xs font-bold uppercase tracking-wider text-white/90">Queue · Up Next</h3>
               </div>
-              <span className="text-[11px] font-mono text-white/40 bg-white/5 px-2.5 py-0.5 rounded-full border border-white/10">
-                {upcomingQueue.length > 0 ? `${upcomingQueue.length} songs` : 'Autoplay'}
-              </span>
+              <div className="flex items-center gap-2">
+                <span className="text-[11px] font-mono text-white/40 bg-white/5 px-2.5 py-0.5 rounded-full border border-white/10">
+                  {upcomingQueue.length > 0
+                    ? `${upcomingQueue.length} songs`
+                    : recommendationQueue.length > 0
+                    ? `${recommendationQueue.length} picks`
+                    : 'Empty'}
+                </span>
+                <button
+                  type="button"
+                  onClick={toggleSmartAutoplay}
+                  aria-pressed={smartAutoplayEnabled}
+                  aria-label={`Smart Autoplay ${smartAutoplayEnabled ? 'on' : 'off'}`}
+                  className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors ${
+                    smartAutoplayEnabled
+                      ? 'bg-accent/15 text-accent border-accent/30'
+                      : 'bg-white/5 text-white/50 border-white/10 hover:text-white'
+                  }`}
+                >
+                  <Sparkles className="w-3 h-3" />
+                  <span>Autoplay</span>
+                </button>
+              </div>
             </div>
 
-            {/* Upcoming Track List */}
-            <div data-lenis-prevent className="space-y-2 max-h-56 overflow-y-auto overscroll-contain custom-scrollbar pr-0.5">
+            <div data-lenis-prevent className="space-y-2 max-h-[22rem] overflow-y-auto overscroll-contain custom-scrollbar pr-0.5">
               {upcomingQueue.length > 0 ? (
                 upcomingQueue.map((track, idx) => {
                   const absoluteQueueIdx = queueIndex + 1 + idx;
                   return (
-                    <div
-                      key={`queue-item-${track.id}-${absoluteQueueIdx}-${idx}`}
-                      onClick={() => playQueueIndex(absoluteQueueIdx)}
-                      className="group flex items-center justify-between p-2 rounded-2xl bg-white/[0.02] hover:bg-white/[0.08] border border-transparent hover:border-white/10 transition-all cursor-pointer"
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0 pr-2">
-                        <div className="relative w-9 h-9 rounded-xl overflow-hidden shrink-0 border border-white/10 shadow-sm">
-                          <CoverImage
-                            src={track.thumbnail}
-                            alt={track.title}
-                            size="sm"
-                            className="w-full h-full object-cover group-hover:scale-105 transition-transform"
-                          />
-                          <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
-                            <Play className="w-3 h-3 text-white fill-current" />
-                          </div>
-                        </div>
-                        <div className="min-w-0">
-                          <p className="text-xs font-bold text-white truncate group-hover:text-accent transition-colors">
-                            {track.title}
-                          </p>
-                          <p className="text-[11px] text-white/50 truncate">
-                            {track.artist}
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-2 shrink-0">
-                        <span className="text-[11px] font-mono text-white/40">
-                          {formatElapsed(track.duration || 0)}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            removeFromQueue(absoluteQueueIdx);
-                          }}
-                          className="opacity-0 group-hover:opacity-100 p-1 rounded-lg text-white/40 hover:text-rose-400 hover:bg-rose-500/10 transition-all"
-                          aria-label="Remove from queue"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </div>
+                    <QueueTrackRow
+                      key={track.queueEntryId || `${track.id}-${absoluteQueueIdx}`}
+                      track={track}
+                      source="queue"
+                      index={idx}
+                      onPlay={() => playQueueIndex(absoluteQueueIdx)}
+                      onRemove={() => removeFromQueue(absoluteQueueIdx)}
+                      onReorder={reorderDisplayedQueue}
+                      onDragStart={handleQueueDragStart}
+                      onDragEnd={handleQueueDragEnd}
+                      onDragOver={handleQueueDragOver}
+                      onDrop={handleQueueDrop}
+                    />
                   );
                 })
               ) : recommendationQueue.length > 0 ? (
-                recommendationQueue.slice(0, 3).map((recTrack, rIdx) => (
-                  <div
-                    key={`rec-item-${recTrack.id}-${rIdx}`}
-                    onClick={() => playRecommendedTrack(recTrack)}
-                    className="group flex items-center justify-between p-2 rounded-2xl bg-white/[0.02] hover:bg-white/[0.08] border border-transparent hover:border-white/10 transition-all cursor-pointer"
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0 pr-2">
-                      <div className="relative w-9 h-9 rounded-xl overflow-hidden shrink-0 border border-white/10">
-                        <CoverImage
-                          src={recTrack.thumbnail}
-                          alt={recTrack.title}
-                          size="sm"
-                          className="w-full h-full object-cover"
-                        />
-                        <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
-                          <Play className="w-3 h-3 text-white fill-current" />
-                        </div>
-                      </div>
-                      <div className="min-w-0">
-                        <p className="text-xs font-bold text-white truncate group-hover:text-accent transition-colors">
-                          {recTrack.title}
-                        </p>
-                        <p className="text-[11px] text-white/50 truncate flex items-center gap-1">
-                          <Sparkles className="w-2.5 h-2.5 text-accent" />
-                          {recTrack.artist}
-                        </p>
-                      </div>
-                    </div>
-                    <span className="text-[10px] font-mono text-accent bg-accent/10 px-2 py-0.5 rounded-full border border-accent/20">
-                      Next
-                    </span>
-                  </div>
+                recommendationQueue.slice(0, 5).map((recTrack, idx) => (
+                  <QueueTrackRow
+                    key={recTrack.id}
+                    track={recTrack}
+                    source="recommendations"
+                    index={idx}
+                    onPlay={() => playRecommendedTrack(recTrack)}
+                    onRemove={() => removeRecommendation(recTrack.id)}
+                    onReorder={reorderDisplayedQueue}
+                    onDragStart={handleQueueDragStart}
+                    onDragEnd={handleQueueDragEnd}
+                    onDragOver={handleQueueDragOver}
+                    onDrop={handleQueueDrop}
+                  />
                 ))
               ) : (
                 <div className="py-4 text-center">
                   <p className="text-xs text-white/40">Queue is empty</p>
-                  <p className="text-[10px] text-white/30 mt-0.5">Continuous smart autoplay is active</p>
+                  <p className="text-[10px] text-white/30 mt-0.5">
+                    {loadingRecommendations
+                      ? 'Finding your next tracks...'
+                      : smartAutoplayEnabled
+                      ? 'Smart Autoplay is on'
+                      : 'Smart Autoplay is off'}
+                  </p>
                 </div>
               )}
             </div>
@@ -1005,90 +1217,7 @@ export default function ListeningPage() {
           </div>
         </div>
 
-        {/* ========================================================= */}
-        {/* RIGHT COLUMN: INDEPENDENT SYNCHRONIZED FLOATING LYRICS    */}
-        {/* ========================================================= */}
-        <div className="order-3 w-full h-[48vh] min-h-[260px] shrink-0 lg:order-none lg:w-auto lg:flex-1 lg:h-full min-w-0 flex flex-col min-h-0 relative overflow-hidden">
-          {/* Header row: "Lyrics" title, LIVE badge, and Jump Buttons */}
-          <div className="flex items-center justify-between pb-4 px-6 sm:px-10 lg:px-14 xl:px-16 border-b border-white/5 z-20 shrink-0">
-            <div className="flex items-center gap-3">
-              <span className="text-xs font-bold uppercase tracking-widest text-white/50">Lyrics</span>
-              <span className="text-[10px] font-bold uppercase tracking-wider text-accent bg-accent/10 px-2.5 py-0.5 rounded-full border border-accent/20 flex items-center gap-1.5 shadow-xs">
-                <span className="w-1.5 h-1.5 rounded-full bg-accent animate-pulse" />
-                LIVE
-              </span>
-            </div>
-
-            {/* Vertical Jump Controls (⌃ Up, ⌄ Down buttons with smooth navigation) */}
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => jumpLyricLine('up')}
-                className="w-8 h-8 rounded-full bg-white/5 hover:bg-white/15 border border-white/10 text-white/70 hover:text-white flex items-center justify-center transition-all shadow-md active:scale-90"
-                aria-label="Previous lyric line"
-              >
-                <ChevronUp className="w-4 h-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => jumpLyricLine('down')}
-                className="w-8 h-8 rounded-full bg-white/5 hover:bg-white/15 border border-white/10 text-white/70 hover:text-white flex items-center justify-center transition-all shadow-md active:scale-90"
-                aria-label="Next lyric line"
-              >
-                <ChevronDown className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-
-          {/* Synchronized Lyrics Scroll Container: Generous internal padding prevents ANY glow or text clipping */}
-          <div
-            ref={lyricsContainerRef}
-            className="relative flex-1 min-h-0 overflow-y-auto py-12 px-6 sm:px-10 lg:px-14 xl:px-16 space-y-8 sm:space-y-10 custom-scrollbar z-10"
-            style={{
-              maskImage: 'linear-gradient(to bottom, transparent 0%, black 12%, black 88%, transparent 100%)',
-              WebkitMaskImage: 'linear-gradient(to bottom, transparent 0%, black 12%, black 88%, transparent 100%)',
-            }}
-          >
-            {lyrics?.lines && lyrics.lines.length > 0 ? (
-              lyrics.lines.map((line, idx) => {
-                const isActive = idx === activeLyricIdx;
-                const isPast = idx < activeLyricIdx;
-
-                return (
-                  <div
-                    key={`${line.time}-${idx}`}
-                    ref={(el) => {
-                      lineRefs.current[idx] = el;
-                    }}
-                    onClick={() => navigateToLyricLine(idx)}
-                    className={`transition-opacity duration-500 ease-out cursor-pointer select-none rounded-3xl p-3 sm:p-5 ${
-                      isActive
-                        ? 'opacity-100'
-                        : isPast
-                        ? 'opacity-40 hover:opacity-70'
-                        : 'opacity-55 hover:opacity-85'
-                    }`}
-                  >
-                    <LyricLineRenderer
-                      line={line}
-                      index={idx}
-                      isActive={isActive}
-                      isPast={isPast}
-                      currentTime={syncedTime}
-                      size="lg"
-                      className="w-full max-w-[42rem] mx-auto justify-center text-center break-words"
-                    />
-                  </div>
-                );
-              })
-            ) : (
-              <div className="py-20 text-center space-y-3">
-                <p className="text-sm font-medium text-white/40">Synchronized lyrics unavailable for this track.</p>
-                <p className="text-xs text-white/20">Enjoy the Hi-Fi audio stream and dynamic ambient light.</p>
-              </div>
-            )}
-          </div>
-        </div>
+        <ListeningLyrics />
       </div>
 
       {/* Auth Modal for Commenting / Account Authentication */}

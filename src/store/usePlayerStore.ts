@@ -55,6 +55,7 @@ interface PlayerStore {
   setLoadingTrackId: (id: string | null) => void;
   addToQueue: (track: Track) => void;
   removeFromQueue: (index: number) => void;
+  reorderQueue: (fromIndex: number, toIndex: number) => void;
   clearQueue: () => void;
   setAmbientColor: (color: string) => void;
   loadLyricsForCurrent: () => Promise<void>;
@@ -63,6 +64,7 @@ interface PlayerStore {
   toggleSmartAutoplay: () => void;
   fetchSmartRecommendations: (seed?: Track, forceRefresh?: boolean) => Promise<void>;
   removeRecommendation: (trackId: string) => void;
+  reorderRecommendations: (fromIndex: number, toIndex: number) => void;
   dismissRecommendation: (track: Track) => Promise<void>;
   playRecommendedTrack: (track: RecommendedTrack) => void;
   recordFeedback: (
@@ -366,6 +368,26 @@ export const usePlayerStore = create<PlayerStore>((set, get) => ({
     });
   },
 
+  reorderQueue: (fromIndex: number, toIndex: number) => {
+    set((state) => {
+      const firstUpcomingIndex = state.queueIndex + 1;
+      if (
+        fromIndex < firstUpcomingIndex ||
+        toIndex < firstUpcomingIndex ||
+        fromIndex >= state.queue.length ||
+        toIndex >= state.queue.length ||
+        fromIndex === toIndex
+      ) {
+        return state;
+      }
+
+      const queue = [...state.queue];
+      const [movedTrack] = queue.splice(fromIndex, 1);
+      queue.splice(toIndex, 0, movedTrack);
+      return { queue };
+    });
+  },
+
   clearQueue: () => set({ queue: [], queueIndex: -1 }),
 
   setAmbientColor: (color: string) => set({ ambientColor: color }),
@@ -487,6 +509,25 @@ export const usePlayerStore = create<PlayerStore>((set, get) => ({
     set((state) => ({
       recommendationQueue: state.recommendationQueue.filter((t) => t.id !== trackId),
     }));
+  },
+
+  reorderRecommendations: (fromIndex: number, toIndex: number) => {
+    set((state) => {
+      if (
+        fromIndex < 0 ||
+        toIndex < 0 ||
+        fromIndex >= state.recommendationQueue.length ||
+        toIndex >= state.recommendationQueue.length ||
+        fromIndex === toIndex
+      ) {
+        return state;
+      }
+
+      const recommendationQueue = [...state.recommendationQueue];
+      const [movedTrack] = recommendationQueue.splice(fromIndex, 1);
+      recommendationQueue.splice(toIndex, 0, movedTrack);
+      return { recommendationQueue };
+    });
   },
 
   dismissRecommendation: async (track: Track) => {

@@ -17,10 +17,7 @@ import {
   VolumeX,
   Volume1,
   Heart,
-  Mic2,
-  ListMusic,
   Maximize2,
-  Sparkles,
   ListPlus,
   Disc,
 } from 'lucide-react';
@@ -39,16 +36,11 @@ export default function BottomPlayer() {
   const {
     currentTrack,
     isPlaying,
-    currentTime,
-    duration,
     volume,
     isMuted,
     isShuffle,
     repeatMode,
-    showLyrics,
-    smartAutoplayEnabled,
     playbackError,
-    toggleSmartAutoplay,
     togglePlay,
     nextTrack,
     prevTrack,
@@ -58,24 +50,16 @@ export default function BottomPlayer() {
     toggleShuffle,
     cycleRepeat,
     toggleExpanded,
-    toggleLyrics,
-    isQueueDrawerOpen,
-    toggleQueueDrawer,
     recordFeedback,
   } = usePlayerStore(
     useShallow((s) => ({
       currentTrack: s.currentTrack,
       isPlaying: s.isPlaying,
-      currentTime: s.currentTime,
-      duration: s.duration,
       volume: s.volume,
       isMuted: s.isMuted,
       isShuffle: s.isShuffle,
       repeatMode: s.repeatMode,
-      showLyrics: s.showLyrics,
-      smartAutoplayEnabled: s.smartAutoplayEnabled,
       playbackError: s.playbackError,
-      toggleSmartAutoplay: s.toggleSmartAutoplay,
       togglePlay: s.togglePlay,
       nextTrack: s.nextTrack,
       prevTrack: s.prevTrack,
@@ -85,9 +69,6 @@ export default function BottomPlayer() {
       toggleShuffle: s.toggleShuffle,
       cycleRepeat: s.cycleRepeat,
       toggleExpanded: s.toggleExpanded,
-      toggleLyrics: s.toggleLyrics,
-      isQueueDrawerOpen: s.isQueueDrawerOpen,
-      toggleQueueDrawer: s.toggleQueueDrawer,
       recordFeedback: s.recordFeedback,
     }))
   );
@@ -380,48 +361,8 @@ export default function BottomPlayer() {
         </div>
       </div>
 
-      {/* 3. Utility Controls: Autoplay, Lyrics, Queue, Expand, Volume (Right - 28%) */}
+      {/* 3. Utility Controls: Expand and Volume (Right - 28%) */}
       <div className="flex items-center justify-end gap-2 sm:gap-2.5 w-1/4 max-w-[28%]">
-        {/* Smart Autoplay Pill */}
-        <button
-          onClick={toggleSmartAutoplay}
-          className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-all ${
-            smartAutoplayEnabled
-              ? 'bg-accent/15 text-accent border-accent/30 shadow-sm'
-              : 'bg-transparent text-text-muted border-transparent hover:text-text-secondary'
-          }`}
-          aria-label={smartAutoplayEnabled ? 'Smart Autoplay Active' : 'Smart Autoplay Disabled'}
-        >
-          <Sparkles className="w-3 h-3" />
-          <span className="hidden xl:inline">Autoplay</span>
-        </button>
-
-        {/* Lyrics Button */}
-        <button
-          onClick={toggleLyrics}
-          className={`p-2 rounded-lg text-xs font-medium transition-colors ${
-            showLyrics
-              ? 'bg-surface text-accent border border-accent/30'
-              : 'text-text-secondary hover:text-text-primary hover:bg-surface'
-          }`}
-          aria-label="Toggle Lyrics"
-        >
-          <Mic2 className="w-4 h-4" />
-        </button>
-
-        {/* Desktop Queue Drawer Toggle */}
-        <button
-          onClick={toggleQueueDrawer}
-          className={`p-2 rounded-lg text-xs font-medium transition-colors ${
-            isQueueDrawerOpen
-              ? 'bg-surface text-accent border border-accent/30'
-              : 'text-text-secondary hover:text-text-primary hover:bg-surface'
-          }`}
-          aria-label="Toggle Queue Drawer"
-        >
-          <ListMusic className="w-4 h-4" />
-        </button>
-
         {/* Fullscreen Expand */}
         <AppLink
           href="/listening"

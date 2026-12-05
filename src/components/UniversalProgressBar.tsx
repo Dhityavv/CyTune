@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { audioSession, AudioProgressInfo } from '@/lib/audioSession';
 import { usePlayerStore } from '@/store/usePlayerStore';
 
@@ -49,14 +50,24 @@ export default function UniversalProgressBar({
   const [hoverPercent, setHoverPercent] = useState(0);
 
   const barRef = useRef<HTMLDivElement | null>(null);
+  const usesPreviewProgress = overrideDuration !== undefined && overrideTime === undefined;
+  const playerProgress = usePlayerStore(
+    useShallow((state) => ({
+      currentTime: state.currentTime,
+      duration: state.duration,
+      isBuffering: state.isBuffering,
+    }))
+  );
 
-  // Subscribe to centralized audio session 60FPS RAF progress
+  // Game previews use audioSession; normal playback reads its authoritative player-store clock.
   useEffect(() => {
+    if (!usesPreviewProgress) return;
+
     const unsubscribe = audioSession.subscribeProgress((info) => {
       setProgressInfo(info);
     });
     return unsubscribe;
-  }, []);
+  }, [usesPreviewProgress]);
 
   // Cleanup optimistic timeout on unmount
   useEffect(() => {
@@ -82,10 +93,16 @@ export default function UniversalProgressBar({
     }));
   }, [trackId, overrideDuration, isOverrideReset]);
 
-  const rawDuration = overrideDuration !== undefined ? overrideDuration : progressInfo.duration;
+  const rawDuration = overrideDuration !== undefined ? overrideDuration : playerProgress.duration;
   const effectiveDuration = Number.isFinite(rawDuration) && rawDuration > 0 ? rawDuration : 0;
 
-  const rawCurrentTime = overrideTime !== undefined ? overrideTime : progressInfo.currentTime;
+  const rawCurrentTime =
+    overrideTime !== undefined
+      ? overrideTime
+      : usesPreviewProgress
+      ? progressInfo.currentTime
+      : playerProgress.currentTime;
+  const isBuffering = usesPreviewProgress ? progressInfo.isBuffering : playerProgress.isBuffering;
   const effectiveCurrentTime = Number.isFinite(rawCurrentTime) && rawCurrentTime >= 0 ? rawCurrentTime : 0;
 
   // Compute safe, clamped percentage (NEVER NaN, NEVER Infinity, NEVER > 100)
@@ -240,11 +257,11 @@ export default function UniversalProgressBar({
       >
         {/* Actual Progress Bar Track */}
         <div className={`relative w-full rounded-full overflow-hidden ${heightClass} transition-all duration-200 bg-white/10`}>
-          {/* Fill line with direct percentage width: immune to CSS scaleX NaN / 100% full glitch */}
+          {/* Scale the fill on the compositor so frequent audio-time updates stay smooth. */}
           <div
-            className="absolute top-0 left-0 h-full bg-gradient-to-r from-accent/90 via-accent to-white rounded-full transition-[width] duration-75 ease-out shadow-[0_0_12px_rgba(201,169,77,0.7)]"
+            className="absolute top-0 left-0 h-full w-full origin-left bg-gradient-to-r from-accent/90 via-accent to-white rounded-full shadow-[0_0_12px_rgba(201,169,77,0.7)]"
             style={{
-              width: `${safePercent}%`,
+              transform: `scaleX(${safePercent / 100})`,
             }}
           >
             {/* Glowing lead edge */}
@@ -252,7 +269,7 @@ export default function UniversalProgressBar({
           </div>
 
           {/* Buffering pulse overlay */}
-          {progressInfo.isBuffering && (
+          {isBuffering && (
             <div className="absolute inset-0 bg-accent/30 rounded-full animate-pulse" />
           )}
         </div>
